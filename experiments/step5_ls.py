@@ -72,7 +72,7 @@ def main():
     ap.add_argument("--skip_bler", action="store_true")
     args = ap.parse_args()
 
-    gp = gpilot_table(args.cases, args.P)
+    gp = gpilot_table(list(CASES), sorted(set(args.P) | {14, 28}))   # siempre completa
     gp.to_csv(ROOT / "results" / "step5_gpilot.csv", index=False)
     print(gp.groupby(["dmrs", "P", "mapping"])[["gpilot_max", "D_mean", "D_max"]].max())
     if args.skip_bler:
