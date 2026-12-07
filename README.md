@@ -1,0 +1,128 @@
+# Mapeo de code blocks consciente del receptor CNN
+
+Simulación de enlace PDSCH (downlink NR, una capa) para estudiar cómo repartir
+un presupuesto de latencia D entre el futuro que ve una CNN de estimación de
+canal y la profundidad de interleaving de los code blocks (CB). Escenario: tren
+de alta velocidad a ~7 GHz, SCS 30 kHz.
+
+Este repositorio cubre los pasos 1 a 5 de la especificación (sin CNN).
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `cbi/config.py` | Configuración única (`SimConfig`, dataclass) y carga desde YAML |
+| `cbi/nr.py` | Rejilla PDSCH: TBS/segmentación, DMRS tipo 1, CP NR, RE de datos |
+| `cbi/codec.py` | Codificación DL-SCH y decodificación por CB |
+| `cbi/ldpc_fast.py` | BP LDPC (flooding, sum-product) en numba con parada anticipada |
+| `cbi/mapping.py` | Mapeo símbolos → RE (módulo independiente) |
+| `cbi/channel.py` | Canal TDL/CDL en el tiempo por trayectos (ICI incluida) |
+| `cbi/estimation.py` | LS en DMRS + interpolación lineal (paso 5) |
+| `cbi/chain.py` | Cadena completa (`Link`) |
+| `cbi/latency.py` | Modelo de latencia (paso 2) |
+| `cbi/latency_measure.py` | Latencia medida en la cadena |
+| `cbi/sim.py` | Monte Carlo de BLER con comparación pareada de mapeos |
+| `config/base.yaml` | Configuración base |
+| `experiments/` | Un script por experimento; los resultados van a `results/` (CSV) y las figuras a `figures/`, generadas desde los CSV |
+| `tests/` | Tests de cada paso (`pytest -q tests/`) |
+
+## Instalación
+
+```bash
+pip install -r requirements.txt
+```
+
+Sionna 2.2.1 (PyTorch). Todo con semillas fijas (`seed`, `mapping_seed`).
+
+## Cadena (paso 1)
+
+bits → CRC TB → segmentación + CRC CB → LDPC 5G + rate matching (rv0) →
+intercalado de bits → scrambling PDSCH → QAM → **mapeo** → DMRS → OFDM con CP NR
+→ canal TDL/CDL en el tiempo → demodulación OFDM → ruido → CSI → MRC → LLR →
+deshacer mapeo → decodificación LDPC por CB.
+
+### Mapeos (`cbi/mapping.py`)
+
+Permutación de los símbolos modulados sobre los RE de datos:
+
+- `freq_first`: orden NR (TS 38.211 §7.3.1.5: subportadora, luego símbolo).
+- `time_first`: dentro de cada ventana, símbolo y luego subportadora.
+- `time_first_fi`: time-first recorriendo las subportadoras con un intercalador
+  fila-columna (columnas = nº de CB de la ventana) para que cada CB conserve
+  diversidad en frecuencia. Se añadió porque time-first puro deja a cada CB en
+  una franja estrecha de subportadoras.
+- `random`: permutación aleatoria con semilla fija dentro de cada ventana.
+
+Ventanas de profundidad P (`interleaver_depth`) en modo `cb_groups`, que es el
+modo por defecto: grupos de CB enteros consecutivos cuya extensión
+frequency-first cabe en P símbolos. Así cada CB queda dentro de una ventana y la
+latencia es P_eff + g con P_eff ≤ P, como supone el modelo. El modo `symbols`
+(ventanas fijas de P símbolos) puede partir un CB entre dos ventanas; un test lo
+muestra. Las ventanas pueden abarcar varios slots.
+
+## Decisiones y desviaciones (supuestos, no medidas)
+
+1. **`L_C` es la duración de un code block**, no del codeword NR (confirmado).
+2. **PDSCH en los 14 símbolos**, 2 grupos CDM sin datos: los símbolos DMRS no
+   llevan datos y la DMRS va con +3 dB (TS 38.214 Tabla 4.1-1). Secuencia DMRS
+   de TS 38.211 §7.4.1.1.1 con n_SCID = 0 y BWP desde el CRB 0 (confirmado).
+3. **Repetición en el rate matching.** Con QPSK R = 0,30 (MCS 4), TS 38.212
+   exige BG1 y E_r supera el circular buffer en ~9 %. Ni `LDPC5GEncoder` ni
+   `TBEncoder` de Sionna lo admiten. `cbi/codec.py` reutiliza de Sionna el CRC, el
+   LDPC, el intercalador de bits y el scrambler, y lee el buffer de forma
+   cíclica; en recepción se suman los LLR repetidos. En los casos sin repetición
+   la salida es idéntica bit a bit a la de `TBEncoder` (test). Con `pos3` y QPSK
+   el TBS baja de 3824 y se usa BG2 (TS 38.212 §7.2.2).
+4. **Decodificación por CB.** `TBDecoder` de Sionna solo da el CRC del TB. Se
+   decodifica cada CB y se compara con lo transmitido (genio): error exacto de
+   cada CB.
+5. **Decodificador LDPC.** BP sum-product, flooding, máximo 20 iteraciones y
+   LLR recortados a 20, como `LDPC5GDecoder` por defecto. Se implementa en numba
+   con parada anticipada cuando se cumple el síndrome, porque el de Sionna tarda
+   ~0,1–0,2 s por CB en CPU. En el test de equivalencia (600 CB en la zona de
+   caída) las decisiones son idénticas a las de Sionna. `ldpc_decoder: sionna`
+   usa el de Sionna (recomendable en GPU).
+6. **Canal por trayectos.** y(t) = Σ_p a_p(t)·x(t − τ_p), con a_p(t) y τ_p de
+   TDL/CDL de Sionna. Los coeficientes se generan a fs/16 y se interpolan
+   linealmente; el retardo fraccionario se aplica en frecuencia (exacto para
+   banda limitada). Es el límite de `cir_to_time_channel` + `ApplyTimeChannel`
+   al ampliar la ventana de la sinc (test: −59 dB de diferencia con ventana
+   ±200 muestras; −73 dB frente a la convolución exacta), pero con mucha menos
+   memoria, lo que hace viable 100 MHz en CPU. CDL con antenas omni de un
+   elemento (potencia media 1, comprobado). Delay spread 100 ns (nominal en TR
+   38.901).
+7. **CSI perfecta con ICI.** Se usa el canal medio de cada símbolo, es decir, la
+   media de a_p(t) sobre la ventana FFT, que es exactamente el término diagonal
+   de la matriz de ICI. La ICI se mide (Y − H̄X sin ruido) y su potencia media
+   por símbolo y antena se suma al ruido en los LLR. Las estadísticas de ruido e
+   ICI se suponen conocidas también con LS.
+8. **Ruido en frecuencia.** Se añade tras el demodulador. La FFT de Sionna es
+   unitaria, así que es estadísticamente idéntico a añadirlo en el tiempo, y
+   permite reutilizar el canal para todas las SNR. SNR = Es/N0 por RE de datos.
+9. **Comparación pareada.** Todos los mapeos de un caso ven las mismas
+   realizaciones de canal y el mismo ruido.
+10. **g_piloto.** Si el futuro de la CNN no llega al siguiente DMRS, el receptor
+    espera al piloto: g = max(min(h, L_img − pos), g_piloto). Con g_piloto = 0 se
+    recupera el modelo de la especificación. La interpolación LS en tiempo usa el
+    DMRS del slot siguiente; los experimentos con LS añaden un slot de guarda que
+    no cuenta en el BLER.
+
+## Tests
+
+```bash
+pytest -q tests/
+```
+
+Paso 1: identidad del mapeo (los cuatro mapeos y los dos modos de ventana),
+orden de TS 38.211 frente al `ResourceGridMapper` de Sionna, TBS y número de CB,
+CP, DMRS, códec bit a bit frente a `TBEncoder`, decodificador frente al de
+Sionna, canal frente a Sionna y a la convolución exacta, ausencia de ICI con
+canal estático, BLER en AWGN frente a la referencia de Sionna (TBEncoder +
+TBDecoder sin rejilla), y BLER igual para todos los mapeos con canal estático
+plano y con AWGN.
+
+Paso 2: modo por bloques (los seis casos), Tabla IV y latencia medida en la
+cadena frente al modelo.
+
+Paso 5: LS exacto sin ruido en canal plano, error de interpolación pequeño en
+canal estático y error menor cuantos más DMRS a 500 km/h.

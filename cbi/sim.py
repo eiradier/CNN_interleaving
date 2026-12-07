@@ -18,7 +18,16 @@ from .config import SimConfig
 
 
 def simulate(cfg: SimConfig, mappings: Iterable[str], min_batches: int = 3,
+             low_bler_stop: float = 0.02, low_bler_min_cb: int = 600,
              verbose: bool = True) -> pd.DataFrame:
+    """BLER de CB por mapeo y SNR.
+
+    Criterios de parada por SNR: (a) todos los mapeos llegan a
+    ``target_cb_errors``; (b) ningún error tras ``min_batches`` (y entonces
+    tampoco se simulan SNR mayores); (c) todos los mapeos tienen BLER <
+    ``low_bler_stop`` con al menos ``low_bler_min_cb`` CB (la zona por debajo
+    del 2 % no interesa para la SNR al 10 %); (d) ``max_batches``.
+    """
     set_seeds(cfg.seed)
     mappings = list(mappings)
     links = {m: Link(cfg.replace(mapping=m)) for m in mappings}
@@ -45,6 +54,10 @@ def simulate(cfg: SimConfig, mappings: Iterable[str], min_batches: int = 3,
                 tb = e.any(-1)
                 st["tb_err"] += int(tb.sum()); st["n_tb"] += tb.numel()
             errs = [stats[(m, s)]["cb_err"] for m in mappings]
+            ncb = stats[(mappings[0], s)]["n_cb"]
+            low = ncb >= low_bler_min_cb and max(errs) < low_bler_stop * ncb
+            if low:
+                active[s] = False
             if min(errs) >= cfg.target_cb_errors or (nb >= min_batches and max(errs) == 0):
                 active[s] = False
                 # SNR mayores: si a esta SNR ya no hay errores, tampoco los habrá

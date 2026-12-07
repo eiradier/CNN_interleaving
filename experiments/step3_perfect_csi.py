@@ -73,8 +73,8 @@ def main():
                 df = simulate(cfg, MAPPINGS)
                 df["case"] = case
                 df["wall_s"] = time.time() - t0
-                df.to_csv(out, mode="a", header=not out.exists(), index=False)
-                done = pd.read_csv(out)
+                done = df if done is None else pd.concat([done, df], ignore_index=True)
+                done.to_csv(out, index=False)
 
 
 if __name__ == "__main__":
