@@ -1,0 +1,9 @@
+sionna==2.2.1
+torch>=2.9
+numba>=0.61
+numpy
+scipy
+pandas
+pyyaml
+matplotlib
+pytest

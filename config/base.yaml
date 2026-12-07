@@ -1,0 +1,23 @@
+# Configuración base. Los scripts de experimentos parten de aquí y barren
+# los parámetros que indica cada uno. Ver cbi/config.py para todos los campos.
+seed: 1234
+carrier_frequency_hz: 7.0e9
+subcarrier_spacing_hz: 30.0e3
+n_prb: 51
+mcs_index: 4
+mcs_table: 1
+dmrs_additional_position: 1
+n_rx: 1
+n_slots: 2
+mapping: freq_first
+interleaver_depth: 14
+mapping_seed: 7
+channel_model: CDL-C
+delay_spread_s: 100.0e-9
+speed_kmh: 500
+csi: perfect
+ldpc_iterations: 20
+ldpc_decoder: fast
+batch_size: 32
+max_batches: 60
+target_cb_errors: 150

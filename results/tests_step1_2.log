@@ -1,0 +1,48 @@
+........................................................................ [ 69%]
+.................F..............                                         [100%]
+=================================== FAILURES ===================================
+_____________ test_path_channel_matches_sionna_taps_and_bruteforce _____________
+
+    def test_path_channel_matches_sionna_taps_and_bruteforce():
+        """El canal por trayectos coincide con cir_to_time_channel + ApplyTimeChannel
+        de Sionna (que converge a él al ampliar la sinc) y con la convolución exacta."""
+        from sionna.phy.channel import (ApplyTimeChannel, cir_to_time_channel,
+                                        time_lag_discrete_time_channel)
+        set_seeds(2)
+        cfg = SimConfig(channel_model="CDL-C", speed_kmh=1000, n_slots=1)
+        L = Link(cfg)
+        g, ch = L.grid, L.channel
+        _, _, x = L.transmit(1)
+        xf = torch.zeros(1, g.n_symbols, g.fft_size, dtype=x.dtype)
+        xf[..., g.first_sc:g.first_sc + g.n_sc] = x
+        xt = L.mod(xf)
+        ns = g.num_time_samples
+        lmin, lmax = time_lag_discrete_time_channel(ch.fs, 13 * cfg.delay_spread_s)
+        lmin, lmax = lmin - 200, lmax + 200
+        ltot = lmax - lmin + 1
+        a, tau = ch.model(1, ns + ltot, ch.fs)
+        h = cir_to_time_channel(ch.fs, a[..., :ns + ltot - 1], tau, lmin, lmax)
+        y_ref = ApplyTimeChannel(ns, ltot)(xt[:, None, None, :], h)[0, 0, 0, -lmin:-lmin + ns]
+        real = (a[:, 0, :, 0, 0, :, -lmin:-lmin + ns], tau[:, 0, 0])
+        y = ch.propagate(xt, real)[0, 0]
+        sl = slice(2000, ns - 2000)
+        rel = ((y[sl] - y_ref[sl]).abs() ** 2).mean() / (y[sl].abs() ** 2).mean()
+        assert 10 * torch.log10(rel) < -50
+        # convolución exacta (sinc completa) en algunas muestras
+        an, tn, xn = real[0][0, 0].numpy(), real[1][0].numpy(), xt[0].numpy().astype(complex)
+        m = np.arange(ns)
+        for n in (500, 7000, 14000):
+            ref = sum(an[p, n] * np.sum(xn * np.sinc(n - m - tn[p] * ch.fs)) for p in range(len(tn)))
+>           assert abs(ref - y[n].item()) < 1e-3 * max(abs(ref), 1e-3)
+E           assert np.float64(6.239374873879041e-05) < (0.001 * np.float64(0.05224633393553565))
+E            +  where np.float64(6.239374873879041e-05) = abs((np.complex128(-0.04597925755275267+0.02481103151022021j) - (-0.04596977308392525+0.024749362841248512j)))
+E            +    where (-0.04596977308392525+0.024749362841248512j) = <built-in method item of Tensor object at 0x7f45a902a2b0>()
+E            +      where <built-in method item of Tensor object at 0x7f45a902a2b0> = tensor(-0.0460+0.0247j).item
+E            +  and   np.float64(0.05224633393553565) = max(np.float64(0.05224633393553565), 0.001)
+E            +    where np.float64(0.05224633393553565) = abs(np.complex128(-0.04597925755275267+0.02481103151022021j))
+
+tests/test_step1.py:265: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_step1.py::test_path_channel_matches_sionna_taps_and_bruteforce
+1 failed, 103 passed in 591.94s (0:09:51)
+EXIT 1
