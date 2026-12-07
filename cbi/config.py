@@ -37,11 +37,14 @@ class SimConfig:
 
     # --- Trama simulada ---
     n_slots: int = 1                      # slots por trama (cada slot lleva un TB)
+    guard_slots: int = 0                  # últimos slots de la trama que no cuentan en el BLER
+                                          # (con LS: dan el DMRS siguiente para interpolar)
 
     # --- Mapeo de símbolos a RE de datos ---
     mapping: str = "freq_first"           # freq_first | time_first | time_first_fi | random
     interleaver_depth: Optional[int] = None  # P en símbolos OFDM; None -> toda la trama
     mapping_seed: int = 7
+    interleaver_window: str = "cb_groups"  # cb_groups (CB enteros por ventana) | symbols
 
     # --- Canal ---
     channel_model: str = "awgn"           # awgn | TDL-A | TDL-C | CDL-A | CDL-C | CDL-D

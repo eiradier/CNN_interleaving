@@ -15,11 +15,15 @@ Variantes:
                          conserve diversidad en frecuencia.
   * ``random``        : permutación aleatoria (semilla fija) dentro de cada ventana.
 
-La ventana de profundidad P (``depth``) se define sobre el índice global de
-símbolo OFDM: ventana w = símbolos [w*P, (w+1)*P). Dentro de una ventana sólo
-se reordenan los RE que ya caían en ella con frequency-first, así que ningún
-símbolo se retrasa más allá del final de su ventana. ``depth=None`` usa toda
-la trama como una sola ventana.
+Ventanas de profundidad P (``depth``), dos modos:
+  * ``cb_groups`` (por defecto): grupos de CB consecutivos enteros cuya
+    extensión con frequency-first cabe en P símbolos. Cada CB queda en una
+    sola ventana: latencia P_eff + g con P_eff <= P (modelo de la sección 3).
+  * ``symbols``: ventanas fijas de símbolos [w*P, (w+1)*P); un CB puede quedar
+    repartido entre dos ventanas (latencia hasta ~2P + g).
+Dentro de una ventana sólo se reordenan los RE que ya caían en ella con
+frequency-first, así que ningún símbolo sale de su ventana. ``depth=None``
+usa toda la trama como una sola ventana.
 """
 from __future__ import annotations
 
@@ -39,9 +43,31 @@ def _row_column_order(n: int, n_cols: int) -> np.ndarray:
     return np.lexsort((row, col))  # índices en orden de lectura por columnas
 
 
+def cb_group_windows(re_l: np.ndarray, cb_edges: np.ndarray, depth: Optional[int]):
+    """Ventanas formadas por grupos de CB consecutivos (modo ``cb_groups``).
+
+    Se añaden CB al grupo mientras la extensión en símbolos OFDM del grupo
+    con frequency-first (incluidos los símbolos DMRS intermedios) sea <= P.
+    Devuelve (ventana de cada RE, nº de CB de cada ventana)."""
+    n = len(re_l)
+    win = np.empty(n, np.int64)
+    n_cb = []
+    w, g0, count = 0, 0, 0
+    for r in range(len(cb_edges) - 1):
+        a, b = cb_edges[r], cb_edges[r + 1]
+        if count and depth is not None and re_l[b - 1] - re_l[cb_edges[g0]] + 1 > depth:
+            n_cb.append(count)
+            w, g0, count = w + 1, r, 0
+        win[a:b] = w
+        count += 1
+    n_cb.append(count)
+    return win, np.array(n_cb)
+
+
 def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
                 depth: Optional[int] = None, seed: int = 0,
-                n_freq_groups: int = 1) -> np.ndarray:
+                n_freq_groups: int = 1, cb_edges: Optional[np.ndarray] = None,
+                window_mode: str = "cb_groups") -> np.ndarray:
     """Construye la permutación ``order`` (ver docstring del módulo).
 
     :param re_l, re_k: símbolo global y subportadora de cada RE de datos, en
@@ -50,7 +76,14 @@ def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
     :param depth: profundidad P en símbolos OFDM (None: toda la trama).
     :param seed: semilla de ``random``.
     :param n_freq_groups: columnas del intercalador de subportadoras de
-        ``time_first_fi`` (típicamente el número de CB por ventana).
+        ``time_first_fi`` en modo ``symbols`` (en modo ``cb_groups`` se usa el
+        número de CB de cada ventana).
+    :param cb_edges: índices del flujo donde empieza cada CB, más el final
+        (necesario en modo ``cb_groups``).
+    :param window_mode: ``cb_groups`` (ventanas = grupos de CB enteros cuya
+        extensión FF es <= P; es lo que supone el modelo D = P + g) o
+        ``symbols`` (ventanas fijas [wP, (w+1)P) de símbolos; un CB puede
+        quedar repartido entre dos ventanas).
     """
     re_l = np.asarray(re_l)
     re_k = np.asarray(re_k)
@@ -63,12 +96,17 @@ def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
     if variant == "freq_first":
         return np.arange(n)
 
-    if depth is None:
-        win = np.zeros(n, np.int64)
+    if depth is not None and depth < 1:
+        raise ValueError("depth >= 1")
+    if window_mode == "cb_groups":
+        if cb_edges is None:
+            raise ValueError("cb_groups necesita cb_edges")
+        win, n_cb_win = cb_group_windows(re_l, np.asarray(cb_edges), depth)
+    elif window_mode == "symbols":
+        win = np.zeros(n, np.int64) if depth is None else re_l // depth
+        n_cb_win = None
     else:
-        if depth < 1:
-            raise ValueError("depth >= 1")
-        win = re_l // depth
+        raise ValueError(window_mode)
 
     rng = np.random.default_rng(seed)
     order = np.empty(n, np.int64)
@@ -79,7 +117,8 @@ def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
             sub = np.lexsort((l, k))         # clave primaria k, secundaria l
         elif variant == "time_first_fi":
             ks = np.unique(k)
-            read = _row_column_order(len(ks), n_freq_groups)
+            ng = n_freq_groups if n_cb_win is None else int(n_cb_win[w])
+            read = _row_column_order(len(ks), ng)
             rank = np.empty(len(ks), np.int64)
             rank[read] = np.arange(len(ks))
             k_rank = rank[np.searchsorted(ks, k)]

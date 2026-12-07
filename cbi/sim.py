@@ -38,6 +38,8 @@ def simulate(cfg: SimConfig, mappings: Iterable[str], min_batches: int = 3,
             noise = torch.complex(torch.randn_like(y0.real), torch.randn_like(y0.real)) / np.sqrt(2)
             for m in mappings:
                 e = links[m].receive(frames[m], s, noise=noise)
+                if cfg.guard_slots:
+                    e = e[:, :cfg.n_slots - cfg.guard_slots]
                 st = stats[(m, s)]
                 st["cb_err"] += int(e.sum()); st["n_cb"] += e.numel()
                 tb = e.any(-1)
@@ -65,7 +67,7 @@ def simulate(cfg: SimConfig, mappings: Iterable[str], min_batches: int = 3,
     meta = dict(channel=cfg.channel_model, speed_kmh=cfg.speed_kmh, n_prb=cfg.n_prb,
                 mcs=cfg.mcs_index, qm=p["qm"], tbs=p["tbs"], num_cb=p["num_cb"],
                 L_C=ref.grid.cb_span_symbols(), P=cfg.interleaver_depth or ref.grid.n_symbols,
-                n_slots=cfg.n_slots, dmrs=cfg.dmrs_additional_position, n_rx=cfg.n_rx,
+                n_slots=cfg.n_slots, guard_slots=cfg.guard_slots, dmrs=cfg.dmrs_additional_position, n_rx=cfg.n_rx,
                 csi=cfg.csi, delay_spread_ns=cfg.delay_spread_s * 1e9)
     for k, v in meta.items():
         df[k] = v

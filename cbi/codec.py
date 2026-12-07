@@ -50,11 +50,15 @@ class DlschCodec:
         k_cb_info = cb_size - self.cb_crc_len
         self.cb_crc = CRCEncoder("CRC24B", k=k_cb_info, device=device) if num_cb > 1 else None
         # longitud del circular buffer comprimido (sin 2Z perforados ni fillers)
-        probe = _BufferEncoder(cb_size, 3 * cb_size, bg=self.bg, num_bits_per_symbol=None,
-                               device=device)
-        self.n_buf = int(probe.n_cb_comp)
-        self.enc = _BufferEncoder(cb_size, self.n_buf, bg=self.bg, num_bits_per_symbol=None,
+        # Sionna exige r >= 1/3 (BG1) o 1/5 (BG2) en el constructor; con fillers
+        # el buffer completo queda justo por debajo. Se construye con n = 3k y
+        # luego se fija la salida al buffer completo (el codificador calcula
+        # siempre la palabra entera y sólo recorta a n).
+        self.enc = _BufferEncoder(cb_size, 3 * cb_size, bg=self.bg, num_bits_per_symbol=None,
                                   device=device)
+        self.n_buf = int(self.enc.n_cb_comp)
+        self.enc._n = self.n_buf
+        self.enc._coderate = cb_size / self.n_buf
         if decoder == "sionna":
             self.dec = LDPC5GDecoder(self.enc, num_iter=ldpc_iterations, hard_out=True,
                                      return_infobits=True, device=device)

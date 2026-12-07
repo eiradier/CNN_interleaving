@@ -25,6 +25,7 @@ from sionna.phy.ofdm import OFDMDemodulator, OFDMModulator
 
 from .channel import TimeChannel
 from .codec import DlschCodec
+from .estimation import ls_estimate
 from .config import SimConfig
 from .mapping import build_order, demap_symbols, map_symbols
 from .nr import PdschGrid
@@ -62,9 +63,14 @@ class Link:
         self.re_l, self.re_k = re_l, re_k
         n_cb_frame = g.tb_params["num_cb"] * cfg.n_slots
         n_win = 1 if cfg.interleaver_depth is None else int(np.ceil(g.n_symbols / cfg.interleaver_depth))
+        qm = g.tb_params["qm"]
+        cb_edges = np.concatenate([s * g.n_data_re_slot + self.codec.edges[:-1] // qm
+                                   for s in range(cfg.n_slots)] + [[g.n_data_re]])
+        self.cb_edges = cb_edges
         self.order = build_order(re_l, re_k, cfg.mapping, cfg.interleaver_depth,
                                  seed=cfg.mapping_seed,
-                                 n_freq_groups=max(1, int(round(n_cb_frame / n_win))))
+                                 n_freq_groups=max(1, int(round(n_cb_frame / n_win))),
+                                 cb_edges=cb_edges, window_mode=cfg.interleaver_window)
         self.re_flat = torch.as_tensor(re_l * g.n_sc + re_k, device=cfg.device)
         self.dmrs = torch.as_tensor(g.dmrs_values(), device=cfg.device)
         if cfg.channel_model != "awgn":
@@ -123,7 +129,10 @@ class Link:
         if noise is None:
             noise = torch.complex(torch.randn_like(fr.y.real), torch.randn_like(fr.y.real)) / np.sqrt(2)
         y = fr.y + noise * np.sqrt(no)
-        h = fr.h if h_est is None else h_est
+        if h_est is None:
+            h_est = fr.h if self.cfg.csi == "perfect" else \
+                ls_estimate(y, self.dmrs, self.grid.dmrs_symbol_mask)
+        h = h_est
         ici = fr.ici_var if ici_var is None else ici_var
         sig2 = (no + ici)[..., None]                                 # [B, rx, S, 1]
         yd = y.reshape(B, self.cfg.n_rx, -1)[..., self.re_flat]

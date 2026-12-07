@@ -17,7 +17,7 @@ from cbi.nr import PdschGrid, cp_lengths
 def test_mapping_roundtrip_identity(variant, depth, dmrs):
     g = PdschGrid(SimConfig(n_slots=3, dmrs_additional_position=dmrs))
     l, k = g.data_re
-    order = build_order(l, k, variant, depth, seed=3, n_freq_groups=4)
+    order = build_order(l, k, variant, depth, seed=3, n_freq_groups=4, window_mode="symbols")
     x = np.random.default_rng(0).standard_normal(len(l))
     assert np.array_equal(demap_symbols(map_symbols(x, order), order), x)
     xt = torch.as_tensor(x)
@@ -30,14 +30,29 @@ def test_mapping_stays_in_window(variant, depth):
     """Ningún símbolo sale de la ventana de P símbolos en la que lo pondría FF."""
     g = PdschGrid(SimConfig(n_slots=2))
     l, k = g.data_re
-    order = build_order(l, k, variant, depth, seed=1, n_freq_groups=3)
+    order = build_order(l, k, variant, depth, seed=1, n_freq_groups=3, window_mode="symbols")
     assert np.array_equal(l[order] // depth, l // depth)
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("depth", [None, 5, 7, 14, 28])
+def test_mapping_cb_groups_roundtrip_and_windows(variant, depth):
+    """Modo cb_groups: identidad y cada CB queda dentro de su ventana."""
+    from cbi.mapping import cb_group_windows
+    L = Link(SimConfig(n_prb=51, mcs_index=20, n_slots=2, mapping=variant,
+                       interleaver_depth=depth))
+    x = np.arange(L.grid.n_data_re, dtype=float)
+    assert np.array_equal(demap_symbols(map_symbols(x, L.order), L.order), x)
+    win, _ = cb_group_windows(L.re_l, L.cb_edges, depth)
+    assert np.array_equal(win[L.order], win)          # nadie sale de su ventana
+    for r in range(len(L.cb_edges) - 1):              # un CB, una ventana
+        assert len(np.unique(win[L.cb_edges[r]:L.cb_edges[r + 1]])) == 1
 
 
 def test_time_first_order():
     g = PdschGrid(SimConfig(n_slots=1))
     l, k = g.data_re
-    order = build_order(l, k, "time_first", None)
+    order = build_order(l, k, "time_first", None, window_mode="symbols")
     # los primeros símbolos van a la subportadora 0 en todos los símbolos de datos
     data_syms = [s for s in range(14) if s not in (2, 11)]
     assert list(l[order[:12]]) == data_syms and set(k[order[:12]]) == {0}
@@ -66,7 +81,7 @@ def test_freq_first_matches_ts38211_via_sionna():
         l, k = g.data_re
         assert len(l) == n
         mine = np.zeros((14, g.n_sc))
-        mine[l, k] = map_symbols(np.arange(n) + 1.0, build_order(l, k, "freq_first"))
+        mine[l, k] = map_symbols(np.arange(n) + 1.0, build_order(l, k, "freq_first", window_mode="symbols"))
         assert np.array_equal(mine != 0, data_mask_ref)
         assert np.array_equal(mine[data_mask_ref], ref[data_mask_ref])
 
@@ -111,16 +126,19 @@ def test_codec_bit_exact_vs_sionna_tbencoder(n_prb, mcs):
     assert torch.equal(mine.encode(u), ref(u))
 
 
-@pytest.mark.parametrize("n_prb,mcs", [(51, 4), (51, 13)])
-def test_codec_noiseless_decoding(n_prb, mcs):
-    p = PdschGrid(SimConfig(n_prb=n_prb, mcs_index=mcs)).tb_params
+@pytest.mark.parametrize("n_prb,mcs,dmrs", [(51, 4, 1), (51, 13, 1), (51, 4, 3)])
+def test_codec_noiseless_decoding(n_prb, mcs, dmrs):
+    """(51, 4, pos3): TBS <= 3824 -> BG2 con buffer completo (rate < 1/5 con fillers)."""
+    p = PdschGrid(SimConfig(n_prb=n_prb, mcs_index=mcs, dmrs_additional_position=dmrs)).tb_params
     c = DlschCodec(p["tbs"], p["cb_size"], p["num_cb"], p["cw_lengths"], p["qm"],
                    p["target_rate"])
     u = torch.randint(0, 2, (2, p["tbs"])).float()
     llr = 20.0 * (2 * c.encode(u) - 1)       # LLR = log p(1)/p(0)
     assert torch.equal(c.decode_cbs(llr), c.cb_info(u))
-    if mcs == 4:
-        assert c.repetition                   # QPSK R=0,30 necesita repetición
+    if (mcs, dmrs) == (4, 1):
+        assert c.repetition and c.bg == "bg1"  # QPSK R=0,30 necesita repetición
+    if dmrs == 3:
+        assert c.bg == "bg2"
 
 
 # ------------------------------------------------------------ canal
