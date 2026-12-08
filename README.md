@@ -163,3 +163,34 @@ NMSE del LMMSE (500 km/h, `pos3`, 20 dB) según los DMRS futuros que usa:
 1 → −14,4 dB, 2 → −17,3 dB, 3 → −18,4 dB, 4 → −20,2 dB. Cada DMRS futuro
 adicional cuesta ~3 símbolos de latencia: es el análogo clásico del futuro g
 de la CNN.
+
+## Cómo lanzar el barrido completo (servidor)
+
+```bash
+git clone https://github.com/eiradier/CNN_interleaving.git
+cd CNN_interleaving
+python3 -m venv .venv && source .venv/bin/activate     # Python >= 3.11
+pip install -r requirements.txt
+pytest -q tests/test_step2.py tests/test_lmmse.py      # comprobación rápida (~1 min)
+nohup bash experiments/run_sweep.sh 16 4 > logs_sweep.out 2>&1 &
+```
+
+`run_sweep.sh TRABAJOS HILOS`: número de trabajos en paralelo y hilos de cada
+uno (TRABAJOS × HILOS ≈ núcleos disponibles). Genera 42 trabajos (15 del paso
+3 a 120/350/1000 km/h y 27 del paso 5 a 120/350/500 km/h con LS, LMMSE y LMMSE
+robusto), cada uno con su CSV en `results/parts/` y su log en `logs/`. Si se
+corta, se relanza el mismo comando y salta lo ya simulado.
+
+Seguimiento: `tail -n 3 logs/*.log` (cada caso escribe "N lotes, T s" al
+terminar).
+
+Al acabar:
+
+```bash
+python experiments/merge_results.py     # une results/parts/ en los CSV canónicos
+python experiments/report_step3.py      # tabla + figuras del paso 3
+python experiments/report_step5.py      # tabla del paso 5
+git add results figures && git commit -m "Barrido completo" && git push
+```
+
+Va en CPU (decodificador LDPC en numba). No se ha probado en GPU.

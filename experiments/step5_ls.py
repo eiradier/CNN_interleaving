@@ -34,6 +34,7 @@ from cbi.sim import simulate  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "experiments"))
 from step3_perfect_csi import CASES, MAPPINGS  # noqa: E402
+from _runs import append, is_done, load_done  # noqa: E402
 
 DMRS = {0: "front-loaded {2}", 1: "pos1 {2,11}", 3: "pos3 {2,5,8,11}"}
 
@@ -71,41 +72,53 @@ def main():
     ap.add_argument("--target_errors", type=int, default=100)
     ap.add_argument("--csi", nargs="+", default=["ls"],
                     help="ls | lmmse (estadísticas ideales) | lmmse_robust")
+    ap.add_argument("--future", type=int, nargs="+", default=[1],
+                    help="DMRS futuros del LMMSE (1 = misma latencia que LS); no aplica a ls")
+    ap.add_argument("--out", default=str(ROOT / "results" / "step5_ls.csv"),
+                    help="CSV de salida (para trabajos en paralelo, uno por trabajo)")
     ap.add_argument("--skip_bler", action="store_true")
     args = ap.parse_args()
 
-    gp = gpilot_table(list(CASES), sorted(set(args.P) | {14, 28}))   # siempre completa
-    gp.to_csv(ROOT / "results" / "step5_gpilot.csv", index=False)
-    print(gp.groupby(["dmrs", "P", "mapping"])[["gpilot_max", "D_mean", "D_max"]].max())
     if args.skip_bler:
+        gp = gpilot_table(list(CASES), sorted(set(args.P) | {14, 28}))   # siempre completa
+        gp.to_csv(ROOT / "results" / "step5_gpilot.csv", index=False)
+        print(gp.groupby(["dmrs", "P", "mapping"])[["gpilot_max", "D_mean", "D_max"]].max())
         return
 
-    out = ROOT / "results" / "step5_ls.csv"
-    done = pd.read_csv(out) if out.exists() else None
+    out = Path(args.out)
+    canon = ROOT / "results" / "step5_ls.csv"
+    done = load_done(canon, out)
+    combos = []
+    for csi in args.csi:
+        for fut in (args.future if csi.startswith("lmmse") else [1]):
+            for add in args.dmrs:
+                for P in args.P:
+                    combos.append((csi, fut, add, P))
     for speed in args.speeds:
         for case in args.cases:
             n_prb, mcs, snrs = CASES[case]
-            for add, P, csi in [(a, p, c) for c in args.csi for a in args.dmrs for p in args.P]:
-                    key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel,
-                               csi=csi)
-                    if done is not None and len(done.merge(pd.DataFrame([key]), on=list(key))):
-                        print("ya simulado:", key)
-                        continue
-                    cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
-                                      speed_kmh=speed, interleaver_depth=P, n_slots=3,
-                                      guard_slots=1, channel_model=args.channel, csi=csi,
-                                      dmrs_additional_position=add, snr_db=snrs,
-                                      batch_size=args.batch, max_batches=args.max_batches,
-                                      target_cb_errors=args.target_errors,
-                                      channel_chunk=4 if n_prb < 100 else 1)
-                    t0 = time.time()
-                    print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} csi={csi} ...", flush=True)
-                    df = simulate(cfg, MAPPINGS)
-                    df["case"] = case
-                    df["wall_s"] = time.time() - t0
-                    done = df if done is None else pd.concat([done, df], ignore_index=True)
-                    done.to_csv(out, index=False)
-
+            for csi, fut, add, P in combos:
+                key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel,
+                           csi=csi, future_dmrs=fut)
+                if is_done(done, key):
+                    print("ya simulado:", key)
+                    continue
+                cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
+                                  speed_kmh=speed, interleaver_depth=P, n_slots=3,
+                                  guard_slots=1, channel_model=args.channel, csi=csi,
+                                  lmmse_future_dmrs=fut,
+                                  dmrs_additional_position=add, snr_db=snrs,
+                                  batch_size=args.batch, max_batches=args.max_batches,
+                                  target_cb_errors=args.target_errors,
+                                  channel_chunk=4 if n_prb < 100 else 1)
+                t0 = time.time()
+                print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} csi={csi} fut={fut} ...",
+                      flush=True)
+                df = simulate(cfg, MAPPINGS)
+                df["case"] = case
+                df["wall_s"] = time.time() - t0
+                append(out, df)
+                done = load_done(canon, out)
 
 if __name__ == "__main__":
     main()

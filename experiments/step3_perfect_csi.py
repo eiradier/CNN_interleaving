@@ -26,6 +26,9 @@ sys.path.insert(0, str(ROOT))
 from cbi.config import load_config  # noqa: E402
 from cbi.sim import simulate  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "experiments"))
+from _runs import append, is_done, load_done  # noqa: E402
+
 MAPPINGS = ["freq_first", "time_first", "time_first_fi", "random"]
 
 # (n_prb, mcs, rejilla de SNR en dB). L_C ~ 12, 6, 4 (20 MHz) y 4, 1,3 (100 MHz)
@@ -49,17 +52,19 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max_batches", type=int, default=80)
     ap.add_argument("--target_errors", type=int, default=100)
-    ap.add_argument("--out", default=str(ROOT / "results" / "step3_perfect_csi.csv"))
+    ap.add_argument("--out", default=str(ROOT / "results" / "step3_perfect_csi.csv"),
+                    help="CSV de salida (para trabajos en paralelo, uno por trabajo)")
     args = ap.parse_args()
 
     out = Path(args.out)
-    done = pd.read_csv(out) if out.exists() else None
+    canon = ROOT / "results" / "step3_perfect_csi.csv"
+    done = load_done(canon, out)
     for speed in args.speeds:
         for case in args.cases:
             n_prb, mcs, snrs = CASES[case]
             for P in args.P:
                 key = dict(case=case, speed_kmh=speed, P=P, channel=args.channel, n_rx=args.n_rx)
-                if done is not None and len(done.merge(pd.DataFrame([key]), on=list(key))):
+                if is_done(done, key):
                     print("ya simulado:", key)
                     continue
                 cfg = load_config(args.config, n_prb=n_prb, mcs_index=mcs, speed_kmh=speed,
@@ -73,8 +78,8 @@ def main():
                 df = simulate(cfg, MAPPINGS)
                 df["case"] = case
                 df["wall_s"] = time.time() - t0
-                done = df if done is None else pd.concat([done, df], ignore_index=True)
-                done.to_csv(out, index=False)
+                append(out, df)
+                done = load_done(canon, out)
 
 
 if __name__ == "__main__":
