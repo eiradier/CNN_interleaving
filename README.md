@@ -139,3 +139,27 @@ símbolo): -56 dB a 0 km/h, -40 dB a 30 km/h, -23/-27 dB a 120 km/h y
 interpolación lineal en tiempo: con fD = 3,2 kHz la fase del canal gira
 ~2,2 rad entre DMRS separados 3 símbolos. No es un error de la cadena.
 A 120 km/h el LS funciona (BLER 3 % a 15 dB frente a 0 % con CSI perfecta).
+
+## Referencia LMMSE (`cbi/lmmse.py`)
+
+LMMSE separable (frecuencia y luego tiempo), como el `LMMSEChannelEstimator`
+de Sionna, pero con el filtro temporal limitado a 2 DMRS anteriores y
+`lmmse_future_dmrs` siguientes (por defecto 1: misma latencia que el LS). El
+de Sionna usa todos los pilotos de la rejilla, también los futuros. Dos
+variantes de estadísticas: `lmmse` (estimadas del propio canal: cota de un
+estimador lineal clásico) y `lmmse_robust` (PDP uniforme en el CP + Jakes con
+fD conocido).
+
+Medido a 500 km/h, 20 MHz 16QAM, `pos3` (BLER de CB a 20 dB):
+
+| P | Estimador | freq-first | aleatorio | time-first + interl. frec. |
+|---|---|---|---|---|
+| 14 | LS | 32 % | 34 % | 33 % |
+| 14 | LMMSE | 17 % | 15 % | 14 % |
+| 28 | LS | 32 % | 29 % | 31 % |
+| 28 | LMMSE | 16 % | 10 % | 9 % |
+
+NMSE del LMMSE (500 km/h, `pos3`, 20 dB) según los DMRS futuros que usa:
+1 → −14,4 dB, 2 → −17,3 dB, 3 → −18,4 dB, 4 → −20,2 dB. Cada DMRS futuro
+adicional cuesta ~3 símbolos de latencia: es el análogo clásico del futuro g
+de la CNN.
