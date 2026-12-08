@@ -110,7 +110,7 @@ muestra. Las ventanas pueden abarcar varios slots.
 ## Tests
 
 ```bash
-pytest -q tests/
+python -m pytest -q tests/
 ```
 
 Paso 1: identidad del mapeo (los cuatro mapeos y los dos modos de ventana),
@@ -171,7 +171,7 @@ git clone https://github.com/eiradier/CNN_interleaving.git
 cd CNN_interleaving
 python3 -m venv .venv && source .venv/bin/activate     # Python >= 3.11
 pip install -r requirements.txt
-pytest -q tests/test_step2.py tests/test_lmmse.py      # comprobación rápida (~1 min)
+python -m pytest -q tests/test_step2.py tests/test_lmmse.py   # comprobación rápida (~1 min)
 nohup bash experiments/run_sweep.sh 16 4 > logs_sweep.out 2>&1 &
 ```
 
