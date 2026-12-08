@@ -126,3 +126,16 @@ cadena frente al modelo.
 
 Paso 5: LS exacto sin ruido en canal plano, error de interpolación pequeño en
 canal estático y error menor cuantos más DMRS a 500 km/h.
+
+## Resultados del paso 5 (LS, 20 MHz 16QAM, CDL-C, 500 km/h)
+
+Medido (`results/step5_ls.csv`): el BLER de CB a 20 dB es ~98 % (front-loaded),
+~90 % (pos1) y ~30 % (pos3) con todos los mapeos; ninguna curva llega al 10 %.
+Con CSI perfecta, la misma configuración da BLER = 10 % en ~10,2–11,4 dB.
+
+Comprobación (sin ruido, NMSE del LS interpolado frente al canal medio por
+símbolo): -56 dB a 0 km/h, -40 dB a 30 km/h, -23/-27 dB a 120 km/h y
+-5/-9 dB a 500 km/h (pos1/pos3). El fallo a 500 km/h se debe a la
+interpolación lineal en tiempo: con fD = 3,2 kHz la fase del canal gira
+~2,2 rad entre DMRS separados 3 símbolos. No es un error de la cadena.
+A 120 km/h el LS funciona (BLER 3 % a 15 dB frente a 0 % con CSI perfecta).
