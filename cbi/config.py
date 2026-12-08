@@ -54,7 +54,8 @@ class SimConfig:
     channel_chunk: int = 4                # tramas por llamada al generador de canal (memoria)
 
     # --- Receptor ---
-    csi: str = "perfect"                  # perfect | ls
+    csi: str = "perfect"                  # perfect | ls | lmmse (estadísticas ideales) | lmmse_robust
+    lmmse_future_dmrs: int = 1            # DMRS futuros que usa el LMMSE (1 = misma latencia que LS)
     demapping_method: str = "app"
     ldpc_iterations: int = 20
     ldpc_decoder: str = "fast"            # fast (BP numba, CPU) | sionna (BP de Sionna, mejor en GPU)

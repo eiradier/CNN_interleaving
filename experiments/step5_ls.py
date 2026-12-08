@@ -1,4 +1,4 @@
-"""Paso 5: estimador clásico de referencia (LS + interpolación lineal).
+"""Paso 5: estimadores clásicos de referencia (LS + interpolación lineal y LMMSE).
 
 Para cada patrón DMRS (front-loaded, pos1, pos3) mide:
   * g_piloto: espera hasta el siguiente DMRS por símbolo (máx. y media), y la
@@ -69,6 +69,8 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max_batches", type=int, default=80)
     ap.add_argument("--target_errors", type=int, default=100)
+    ap.add_argument("--csi", nargs="+", default=["ls"],
+                    help="ls | lmmse (estadísticas ideales) | lmmse_robust")
     ap.add_argument("--skip_bler", action="store_true")
     args = ap.parse_args()
 
@@ -83,21 +85,21 @@ def main():
     for speed in args.speeds:
         for case in args.cases:
             n_prb, mcs, snrs = CASES[case]
-            for add in args.dmrs:
-                for P in args.P:
-                    key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel)
+            for add, P, csi in [(a, p, c) for c in args.csi for a in args.dmrs for p in args.P]:
+                    key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel,
+                               csi=csi)
                     if done is not None and len(done.merge(pd.DataFrame([key]), on=list(key))):
                         print("ya simulado:", key)
                         continue
                     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                                       speed_kmh=speed, interleaver_depth=P, n_slots=3,
-                                      guard_slots=1, channel_model=args.channel, csi="ls",
+                                      guard_slots=1, channel_model=args.channel, csi=csi,
                                       dmrs_additional_position=add, snr_db=snrs,
                                       batch_size=args.batch, max_batches=args.max_batches,
                                       target_cb_errors=args.target_errors,
                                       channel_chunk=4 if n_prb < 100 else 1)
                     t0 = time.time()
-                    print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} ...", flush=True)
+                    print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} csi={csi} ...", flush=True)
                     df = simulate(cfg, MAPPINGS)
                     df["case"] = case
                     df["wall_s"] = time.time() - t0

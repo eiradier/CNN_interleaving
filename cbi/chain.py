@@ -130,8 +130,20 @@ class Link:
             noise = torch.complex(torch.randn_like(fr.y.real), torch.randn_like(fr.y.real)) / np.sqrt(2)
         y = fr.y + noise * np.sqrt(no)
         if h_est is None:
-            h_est = fr.h if self.cfg.csi == "perfect" else \
-                ls_estimate(y, self.dmrs, self.grid.dmrs_symbol_mask)
+            if self.cfg.csi == "perfect":
+                h_est = fr.h
+            elif self.cfg.csi == "ls":
+                h_est = ls_estimate(y, self.dmrs, self.grid.dmrs_symbol_mask)
+            elif self.cfg.csi in ("lmmse", "lmmse_robust"):
+                if getattr(self, "_lmmse", None) is None:
+                    from .lmmse import LMMSEEstimator
+                    self._lmmse = LMMSEEstimator(
+                        self, "genie" if self.cfg.csi == "lmmse" else "robust",
+                        n_future=self.cfg.lmmse_future_dmrs)
+                ici_m = float((fr.ici_var if ici_var is None else ici_var).mean())
+                h_est = self._lmmse(y, no + ici_m)
+            else:
+                raise ValueError(self.cfg.csi)
         h = h_est
         ici = fr.ici_var if ici_var is None else ici_var
         sig2 = (no + ici)[..., None]                                 # [B, rx, S, 1]
