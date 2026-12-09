@@ -68,6 +68,14 @@ class SimConfig:
     device: str = "cpu"
 
     # ------------------------------------------------------------------
+    def __post_init__(self):
+        # Sionna crea sus tensores en su dispositivo por defecto (cuda:0 si hay
+        # GPU), no en el de la configuración. Se alinean para que toda la cadena
+        # use ``device`` (si no, en máquinas con GPU falla la conversión a numpy).
+        import sionna.phy
+        if sionna.phy.config.device != self.device:
+            sionna.phy.config.device = self.device
+
     def replace(self, **kw) -> "SimConfig":
         return dataclasses.replace(self, **kw)
 
