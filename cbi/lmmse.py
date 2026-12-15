@@ -101,10 +101,21 @@ class LMMSEEstimator:
             self.sets.append(np.concatenate([past, fut]).astype(int))
         self._cache = {}
 
+    CACHE_MAX = 64          # filtros guardados como máximo (a 100 MHz, ~43 MB cada uno)
+    SIG2_STEP_DB = 0.05     # resolución de la varianza de diseño del filtro
+
     def _filters(self, sig2: float):
-        key = round(float(sig2), 12)
+        # sig2 incluye la ICI medida en cada lote, que cambia de un lote a otro.
+        # Sin cuantizar, cada lote creaba un filtro nuevo y la caché crecía sin
+        # límite (a 100 MHz, ~0,6 GB/min por trabajo: cortes por falta de memoria).
+        # Se diseña con sig2 redondeada a 0,05 dB (desajuste despreciable).
+        q = round(10 * np.log10(float(sig2)) / self.SIG2_STEP_DB)
+        sig2 = 10 ** (q * self.SIG2_STEP_DB / 10)
+        key = q
         if key in self._cache:
             return self._cache[key]
+        if len(self._cache) >= self.CACHE_MAX:
+            self._cache.pop(next(iter(self._cache)))       # descarta el más antiguo
         Rf = self.Rf.to(torch.complex128)
         p = torch.as_tensor(self.pil)
         sp2 = sig2 / 2.0                                       # |X_dmrs|^2 = 2
