@@ -127,13 +127,20 @@ class LMMSEEstimator:
         pos = {d: i for i, d in enumerate(self.d_syms)}
         W = torch.zeros(self.link.grid.n_symbols, len(self.d_syms), dtype=torch.complex128)
         for l, S in enumerate(self.sets):
-            dl = S[:, None] - S[None, :]
-            Rdd = self.power * torch.where(torch.as_tensor(dl) >= 0, rho[np.abs(dl)],
-                                           rho[np.abs(dl)].conj())
-            Rdd = Rdd + max(err_f, self.loading * self.power) * torch.eye(len(S), dtype=Rdd.dtype)
-            dlv = l - S
-            r_ld = self.power * torch.where(torch.as_tensor(dlv) >= 0, rho[np.abs(dlv)],
-                                            rho[np.abs(dlv)].conj())
+            # Covarianza conjunta de [h_l, h_S]. La correlación temporal estimada
+            # de realizaciones (stats="genie") no es necesariamente semidefinida
+            # positiva; a baja velocidad (rho ~ 1) aparecen valores propios
+            # negativos y el filtro se vuelve inestable (pesos ~60 a ciertas SNR).
+            # Se proyecta sobre la matriz semidefinida positiva más cercana.
+            idx = np.concatenate([[l], S])
+            dl = idx[:, None] - idx[None, :]
+            C = self.power * torch.where(torch.as_tensor(dl) >= 0, rho[np.abs(dl)],
+                                         rho[np.abs(dl)].conj())
+            C = 0.5 * (C + C.conj().T)
+            ev, V = torch.linalg.eigh(C)
+            C = (V * ev.clamp(min=0).to(C.dtype)) @ V.conj().T
+            r_ld = C[0, 1:]
+            Rdd = C[1:, 1:] + max(err_f, self.loading * self.power) * torch.eye(len(S), dtype=C.dtype)
             w = torch.linalg.solve(Rdd.T, r_ld)                # r_ld Rdd^-1 (Rdd hermítica)
             for j, d in enumerate(S):
                 W[l, pos[d]] = w[j]
