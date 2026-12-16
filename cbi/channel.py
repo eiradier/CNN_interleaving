@@ -38,13 +38,17 @@ def doppler_hz(speed_kmh: float, fc: float) -> float:
     return speed_kmh / 3.6 * fc / C_LIGHT
 
 
-def make_model(cfg: SimConfig):
+def make_model(cfg: SimConfig, speed_range_kmh: tuple[float, float] | None = None):
+    """Modelo TDL/CDL. Con ``speed_range_kmh`` = (vmin, vmax), Sionna sortea una
+    velocidad uniforme en ese rango para cada realización (usado en el dataset)."""
     fc = cfg.carrier_frequency_hz
     v = cfg.speed_kmh / 3.6 if cfg.time_varying else 0.0
+    vmin, vmax = (v, v) if speed_range_kmh is None else (speed_range_kmh[0] / 3.6,
+                                                         speed_range_kmh[1] / 3.6)
     kind, prof = cfg.channel_model.split("-")
     if kind == "TDL":
         return TDL(prof, delay_spread=cfg.delay_spread_s, carrier_frequency=fc,
-                   min_speed=v, max_speed=v, num_rx_ant=cfg.n_rx, num_tx_ant=1,
+                   min_speed=vmin, max_speed=vmax, num_rx_ant=cfg.n_rx, num_tx_ant=1,
                    device=cfg.device)
     if kind == "CDL":
         # Antenas omni de un solo elemento: potencia media del canal = 1 (comprobado).
@@ -56,7 +60,7 @@ def make_model(cfg: SimConfig):
                         antenna_pattern="omni", carrier_frequency=fc, device=cfg.device)
         return CDL(prof, delay_spread=cfg.delay_spread_s, carrier_frequency=fc,
                    ut_array=ut, bs_array=bs, direction="downlink",
-                   min_speed=v, max_speed=v, device=cfg.device)
+                   min_speed=vmin, max_speed=vmax, device=cfg.device)
     raise ValueError(cfg.channel_model)
 
 

@@ -194,3 +194,26 @@ git add results figures && git commit -m "Barrido completo" && git push
 ```
 
 Va en CPU (decodificador LDPC en numba). No se ha probado en GPU.
+
+## Pasos 6-7 (primera iteración): dataset y SRCNN a 20 MHz
+
+Supuestos (no hay código de referencia de la Tabla IV):
+
+- Entrada de la CNN: LS en DMRS interpolado solo en frecuencia; los símbolos sin
+  DMRS llevan el último DMRS anterior (no usa futuro). La CNN estima el canal de
+  todos los símbolos de su ventana: no hay interpolación temporal posterior.
+- Etiqueta: canal medio de cada símbolo (el de la CSI perfecta).
+- Representación en "retardo" con DCT-II (64 coeficientes) en vez de IFFT: la
+  IFFT truncada deja un suelo de ~-23 dB por la fuga en los bordes de la banda;
+  la DCT, ~-48 dB.
+- SRCNN 9x9-5x5-5x5, 64/32 filtros, padding "same", L_img = 14. Un modelo por
+  ancho de banda y patrón DMRS.
+- Dataset (`experiments/step6_dataset.py`, en `~/cbi_data`, fuera del repo):
+  20 000 tramas de 4 slots, CDL-A/C/D, velocidad uniforme 50-1000 km/h, SNR
+  uniforme -5..30 dB.
+
+Resultado (NMSE en la cadena, `experiments/step7_eval_nmse.py`): la SRCNN se
+queda claramente por debajo del LMMSE ideal, con un suelo a SNR alta (pos3,
+120 km/h: -28 dB frente a -38 dB). A 500 km/h, con latencia parecida
+(g ~ 2-4 frente a esperar 1 DMRS), iguala al LMMSE con 1 DMRS futuro, pero no
+al de 2-3. Aprendizaje residual + pérdida NMSE apenas mejora (~1 dB).
