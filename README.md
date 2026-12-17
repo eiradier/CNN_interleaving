@@ -217,3 +217,19 @@ queda claramente por debajo del LMMSE ideal, con un suelo a SNR alta (pos3,
 120 km/h: -28 dB frente a -38 dB). A 500 km/h, con latencia parecida
 (g ~ 2-4 frente a esperar 1 DMRS), iguala al LMMSE con 1 DMRS futuro, pero no
 al de 2-3. Aprendizaje residual + pérdida NMSE apenas mejora (~1 dB).
+
+### Segunda iteración: ResNet dilatada + canales extra + LMMSE robusto
+
+- ResNet dilatada (8 bloques residuales, dilataciones 1-2-4-8, ~595 000
+  parámetros), salida residual, pérdida NMSE por ejemplo.
+- Entrada ampliada: indicador de DMRS, antigüedad del DMRS retenido y SNR
+  (supuesta conocida, como en el LMMSE ideal).
+- Evaluación con LMMSE robusto (PDP uniforme en el CP + Jakes con fD conocido).
+
+NMSE a 20 dB, pos3 (CNN con g símbolos futuros; el LMMSE con f DMRS futuros
+espera hasta ~3f símbolos): a 350 km/h, CNN g=2 -25,6 dB frente a LMMSE ideal
+f=1 -24,1 y robusto f=1 -22,0; a 500 km/h, CNN g=2 -19,5 frente a -15,6 y
+-13,4, y CNN g=6 -22,4 frente a ideal f=3 -22,8 y robusto f=3 -19,4. A
+120 km/h la CNN queda cerca del LMMSE con 1 DMRS futuro (-32 frente a -33 dB)
+y por debajo a SNR muy alta. Con pos1 a 350-500 km/h la CNN gana 1-2 dB al
+LMMSE, pero el error sigue siendo alto (-6 a -10 dB).

@@ -61,6 +61,7 @@ def main():
                           speed_kmh=v, n_slots=4, dmrs_additional_position=dmrs, channel_chunk=4)
         lk = Link(cfg)
         lm = {f: LMMSEEstimator(lk, "genie", n_future=f) for f in (1, 2, 3)}
+        lr = {f: LMMSEEstimator(lk, "robust", n_future=f) for f in (1, 3)}
         cnn = {g: CNNEstimator(lk, mpath, pos=L - g) for g in args.gs if L - g >= 1}
         acc = {}
         n = 0
@@ -76,9 +77,11 @@ def main():
                 s2 = no + float(fr.ici_var.mean())
                 for f, E in lm.items():
                     ests[f"LMMSE f={f}"] = E(y, s2)
+                for f, E in lr.items():
+                    ests[f"LMMSE robusto f={f}"] = E(y, s2)
                 for g, E in cnn.items():
                     assert E.valid[EVAL].all()
-                    ests[f"SRCNN g={g}"] = E(y)
+                    ests[f"CNN g={g}"] = E(y, snr_db=s)
                 for k, h in ests.items():
                     e = float((h[..., EVAL, :] - ref).abs().pow(2).sum())
                     a = acc.setdefault((s, k), [0.0, 0.0])
@@ -95,18 +98,20 @@ def main():
 
 def plot(df, model, speeds):
     INK = "#191919"
-    col = {"LS lineal": "#f2a600", "LMMSE f=1": "#f9b28f", "LMMSE f=2": "#f47230", "LMMSE f=3": "#a8420f"}
+    col = {"LS lineal": "#f2a600", "LMMSE f=1": "#f9b28f", "LMMSE f=2": "#f47230", "LMMSE f=3": "#a8420f",
+           "LMMSE robusto f=1": "#7fdcc9", "LMMSE robusto f=3": "#00806a"}
     blues = ["#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#0f4a96"]
-    gs = sorted(int(k.split("=")[1]) for k in df.estimator.unique() if k.startswith("SRCNN"))
-    for i, g in enumerate(gs):
-        col[f"SRCNN g={g}"] = blues[min(i, len(blues) - 1)]
+    cnn_keys = sorted((k for k in df.estimator.unique() if k.startswith(("SRCNN", "CNN"))),
+                      key=lambda k: int(k.split("=")[1]))
+    for i, k in enumerate(cnn_keys):
+        col[k] = blues[min(i, len(blues) - 1)]
     fig, axes = plt.subplots(1, len(speeds), figsize=(4.0 * len(speeds) + 1.6, 3.8), sharey=True)
     for ax, v in zip(np.atleast_1d(axes), speeds):
         for k, c in col.items():
             g = df[(df.speed_kmh == v) & (df.estimator == k)].sort_values("snr_db")
             if len(g):
                 ax.plot(g.snr_db, g.nmse_db, color=c, lw=2, ls="--" if k.startswith("L") else "-",
-                        marker="o" if k.startswith("SRCNN") else None, ms=4, label=k)
+                        marker="o" if k.startswith(("SRCNN", "CNN")) else None, ms=4, label=k)
         ax.set_title(f"{v:.0f} km/h", fontsize=10)
         ax.set_xlabel("SNR (dB)")
         ax.grid(True, color="#e5e5e5", lw=0.6)

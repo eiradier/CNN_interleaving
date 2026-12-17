@@ -1,14 +1,21 @@
-"""CNN de estimación de canal (pasos 6-7): SRCNN y estimador para la cadena.
+"""CNN de estimación de canal (pasos 6-7): redes y estimador para la cadena.
 
 Supuestos (no hay código de referencia de la Tabla IV; decisión del usuario:
 "suposiciones razonables"):
   * SRCNN de 3 capas con kernels 2D 9x9, 5x5, 5x5 sobre el plano
     (símbolo OFDM, coeficiente DCT), 64 y 32 filtros (los del SRCNN original),
     ReLU, padding "same". Campo receptivo temporal R = 17 -> h = 8.
-  * Entrada [2, L_img, M]: LS en DMRS interpolado en frecuencia con retención de
-    orden cero en tiempo (cbi/dataset.py); salida: canal medio de cada símbolo.
-  * Entrada y salida escaladas por un factor global ``scale`` (desviación típica
-    de la etiqueta en entrenamiento), guardado con el modelo.
+  * ResNet dilatada: bloques residuales con dos convoluciones 3x3 dilatadas
+    (dilataciones 1, 2, 4, 8 en tiempo y frecuencia), salida residual.
+  * Entrada [C, L_img, M]: LS en DMRS interpolado en frecuencia con retención de
+    orden cero en tiempo (2 canales, real e imaginaria). Con ``extras``, tres
+    canales más: indicador de símbolo DMRS, antigüedad del DMRS retenido
+    (símbolos / 14) y SNR (dB / 30, supuesta conocida, como en el LMMSE ideal).
+  * Salida: canal medio de cada símbolo [2, L_img, M].
+  * Entrada y salida escaladas por un factor global ``scale``.
+
+La latencia la fija el corte de la ventana (g = L_img - pos), no la red: las
+convoluciones con padding "same" no ven nada fuera de la ventana.
 """
 from __future__ import annotations
 
@@ -17,6 +24,8 @@ import torch
 import torch.nn as nn
 
 from .dataset import dct_basis, from_dct, hold_index, ls_freq, to_dct
+
+N_EXTRA = 3
 
 
 class SRCNN(nn.Module):
@@ -29,7 +38,7 @@ class SRCNN(nn.Module):
         self.net = nn.Sequential(
             nn.Conv2d(in_ch, c1, k1, padding=k1 // 2), nn.ReLU(inplace=True),
             nn.Conv2d(c1, c2, k2, padding=k2 // 2), nn.ReLU(inplace=True),
-            nn.Conv2d(c2, in_ch, k3, padding=k3 // 2))
+            nn.Conv2d(c2, 2, k3, padding=k3 // 2))
         self.kernels = kernels
         self.residual = residual
 
@@ -38,7 +47,45 @@ class SRCNN(nn.Module):
         return 1 + sum(k - 1 for k in self.kernels)
 
     def forward(self, x):
-        return x + self.net(x) if self.residual else self.net(x)
+        y = self.net(x)
+        return x[:, :2] + y if self.residual else y
+
+
+class _ResBlock(nn.Module):
+    def __init__(self, ch, d):
+        super().__init__()
+        self.c1 = nn.Conv2d(ch, ch, 3, padding=d, dilation=d)
+        self.c2 = nn.Conv2d(ch, ch, 3, padding=d, dilation=d)
+        self.act = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        return x + self.c2(self.act(self.c1(x)))
+
+
+class DilatedResNet(nn.Module):
+    def __init__(self, in_ch=2, ch=64, dilations=(1, 2, 4, 8, 1, 2, 4, 8)):
+        super().__init__()
+        self.inp = nn.Conv2d(in_ch, ch, 3, padding=1)
+        self.blocks = nn.Sequential(*[_ResBlock(ch, d) for d in dilations])
+        self.out = nn.Conv2d(ch, 2, 3, padding=1)
+        self.dilations = tuple(dilations)
+        self.residual = True
+
+    @property
+    def receptive_field(self) -> int:
+        return 1 + 2 + 2 + sum(4 * d for d in self.dilations)
+
+    def forward(self, x):
+        return x[:, :2] + self.out(self.blocks(torch.relu(self.inp(x))))
+
+
+def build_model(arch: str, extras: bool, residual: bool = False, **kw):
+    in_ch = 2 + (N_EXTRA if extras else 0)
+    if arch == "srcnn":
+        return SRCNN(in_ch=in_ch, residual=residual, **kw)
+    if arch == "resnet":
+        return DilatedResNet(in_ch=in_ch, **kw)
+    raise ValueError(arch)
 
 
 def hold_from_dmrs_rows(x_dmrs: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
@@ -50,16 +97,50 @@ def hold_from_dmrs_rows(x_dmrs: torch.Tensor, src: torch.Tensor) -> torch.Tensor
     return out
 
 
-def save_model(path, model: SRCNN, meta: dict):
-    torch.save({"state": model.state_dict(), "kernels": model.kernels, "residual": model.residual,
-                "channels": (model.net[0].out_channels, model.net[2].out_channels), **meta}, path)
+def extra_planes(dmrs_mask: np.ndarray) -> torch.Tensor:
+    """[2, S]: indicador de DMRS y antigüedad (símbolos desde el DMRS retenido)/14."""
+    d = np.where(dmrs_mask)[0]
+    S = len(dmrs_mask)
+    age = np.full(S, 2.0)
+    for l in range(S):
+        prev = d[d <= l]
+        if len(prev):
+            age[l] = (l - prev[-1]) / 14.0
+    return torch.as_tensor(np.stack([dmrs_mask.astype(np.float32), age]), dtype=torch.float32)
+
+
+def add_extras(x: torch.Tensor, planes: torch.Tensor, snr_db: torch.Tensor) -> torch.Tensor:
+    """x [N, 2, S, M], planes [2, S], snr_db [N] -> [N, 5, S, M]."""
+    N, _, S, M = x.shape
+    p = planes.to(x.device)[None, :, :, None].expand(N, -1, -1, M)
+    s = (snr_db.to(x.device, x.dtype) / 30.0)[:, None, None, None].expand(N, 1, S, M)
+    return torch.cat([x, p, s], 1)
+
+
+def save_model(path, model, meta: dict):
+    info = {"arch": "resnet" if isinstance(model, DilatedResNet) else "srcnn",
+            "residual": model.residual}
+    if isinstance(model, SRCNN):
+        info.update(kernels=model.kernels,
+                    channels=(model.net[0].out_channels, model.net[2].out_channels))
+    else:
+        info.update(ch=model.inp.out_channels, dilations=model.dilations)
+    info["in_ch"] = (model.net[0].in_channels if isinstance(model, SRCNN) else model.inp.in_channels)
+    torch.save({"state": model.state_dict(), **info, **meta}, path)
 
 
 def load_model(path, device="cpu"):
     ck = torch.load(path, map_location=device, weights_only=False)
-    m = SRCNN(tuple(ck["kernels"]), tuple(ck["channels"]), residual=ck.get("residual", False)).to(device)
+    in_ch = ck.get("in_ch", 2)
+    if ck.get("arch", "srcnn") == "srcnn":
+        m = SRCNN(tuple(ck["kernels"]), tuple(ck["channels"]), in_ch=in_ch,
+                  residual=ck.get("residual", False))
+    else:
+        m = DilatedResNet(in_ch=in_ch, ch=ck["ch"], dilations=tuple(ck["dilations"]))
+    m = m.to(device)
     m.load_state_dict(ck["state"])
     m.eval()
+    ck["extras"] = in_ch > 2
     return m, ck
 
 
@@ -75,12 +156,14 @@ class CNNEstimator:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model, ck = load_model(model_path, self.device)
         self.L, self.M, self.scale = int(ck["L_img"]), int(ck["M"]), float(ck["scale"])
+        self.extras = bool(ck["extras"])
         if not 1 <= pos <= self.L:
             raise ValueError("pos en 1..L_img")
         self.pos = pos
         g = link.grid
         self.mask = g.dmrs_symbol_mask
         self.src = torch.as_tensor(hold_index(self.mask), device=self.device)
+        self.planes = extra_planes(self.mask)
         self.B = dct_basis(g.n_sc, self.M, device=self.device)
         S = g.n_symbols
         first = int(np.where(self.mask)[0][0])
@@ -93,16 +176,25 @@ class CNNEstimator:
         return self.L - self.pos
 
     @torch.no_grad()
-    def __call__(self, y: torch.Tensor) -> torch.Tensor:
-        """y [B, rx, S, K] -> H_est [B, rx, S, K]."""
+    def __call__(self, y: torch.Tensor, snr_db: float | torch.Tensor | None = None) -> torch.Tensor:
+        """y [B, rx, S, K] -> H_est [B, rx, S, K]. ``snr_db`` es obligatoria si
+        el modelo usa los canales extra."""
         Bt, R, S, K = y.shape
         hd = ls_freq(y.to(self.device), self.link.dmrs.to(self.device), self.mask)   # [B, R, nD, K]
         c = to_dct(hd, self.B)                                                        # [B, R, nD, M]
         x = torch.stack([c.real, c.imag], 2).reshape(Bt * R, 2, -1, self.M)
         x = hold_from_dmrs_rows(x, self.src) / self.scale                            # [BR, 2, S, M]
+        if self.extras:
+            if snr_db is None:
+                raise ValueError("este modelo necesita snr_db")
+            s = torch.as_tensor(snr_db, dtype=torch.float32).reshape(-1)
+            s = s.expand(Bt).repeat_interleave(R) if s.numel() in (1, Bt) else s
+            x = add_extras(x, self.planes, s)
         uniq = np.unique(self.starts)
-        win = torch.stack([x[:, :, s:s + self.L, :] for s in uniq], 1)               # [BR, W, 2, L, M]
-        out = self.model(win.reshape(-1, 2, self.L, self.M)).reshape(win.shape) * self.scale
+        win = torch.stack([x[:, :, s:s + self.L, :] for s in uniq], 1)               # [BR, W, C, L, M]
+        C = win.shape[2]
+        out = self.model(win.reshape(-1, C, self.L, self.M)).reshape(Bt * R, len(uniq), 2, self.L, self.M)
+        out = out * self.scale
         col = {s: i for i, s in enumerate(uniq)}
         est = torch.empty(Bt * R, 2, S, self.M, device=self.device)
         for l in range(S):
