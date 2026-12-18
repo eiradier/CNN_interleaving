@@ -67,6 +67,7 @@ def main():
     ap.add_argument("--P", type=int, nargs="+", default=[14, 28])
     ap.add_argument("--dmrs", type=int, nargs="+", default=[0, 1, 3])
     ap.add_argument("--channel", default="CDL-C")
+    ap.add_argument("--delay_spread", type=float, default=100.0, help="ns")
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max_batches", type=int, default=80)
     ap.add_argument("--target_errors", type=int, default=100)
@@ -99,13 +100,14 @@ def main():
             n_prb, mcs, snrs = CASES[case]
             for csi, fut, add, P in combos:
                 key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel,
-                           csi=csi, future_dmrs=fut)
+                           csi=csi, future_dmrs=fut, delay_spread_ns=args.delay_spread)
                 if is_done(done, key):
                     print("ya simulado:", key)
                     continue
                 cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                                   speed_kmh=speed, interleaver_depth=P, n_slots=3,
                                   guard_slots=1, channel_model=args.channel, csi=csi,
+                                  delay_spread_s=args.delay_spread * 1e-9,
                                   lmmse_future_dmrs=fut,
                                   dmrs_additional_position=add, snr_db=snrs,
                                   batch_size=args.batch, max_batches=args.max_batches,

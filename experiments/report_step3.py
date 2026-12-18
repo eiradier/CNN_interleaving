@@ -38,6 +38,8 @@ def wilson(k, n, z=1.96):
 
 def main(csv=ROOT / "results" / "step3_perfect_csi.csv", tag="step3"):
     df = pd.read_csv(csv)
+    if "delay_spread_ns" in df:                      # solo el canal de referencia (100 ns)
+        df = df[df.delay_spread_ns.fillna(100.0) == 100.0]
     keys = ["case", "speed_kmh", "P", "channel", "n_rx"]
     rows = []
     for k, g in df.groupby(keys + ["mapping"]):

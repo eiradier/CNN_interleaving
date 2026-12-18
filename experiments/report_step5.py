@@ -25,6 +25,7 @@ def main():
     d = pd.read_csv(ROOT / "results" / "step5_ls.csv")
     for k, v in DEFAULTS.items():
         d[k] = d[k].fillna(v) if k in d else v
+    d = d[(d.channel == "CDL-C") & (d.delay_spread_ns == 100.0)]   # canal de referencia
     keys = ["speed_kmh", "case", "dmrs", "P", "csi", "future_dmrs"]
     rows = []
     for k, g in d.groupby(keys + ["mapping"]):

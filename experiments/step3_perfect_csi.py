@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--cases", nargs="+", default=list(CASES))
     ap.add_argument("--P", type=int, nargs="+", default=[14, 28])
     ap.add_argument("--channel", default="CDL-C")
+    ap.add_argument("--delay_spread", type=float, default=100.0, help="ns")
     ap.add_argument("--n_rx", type=int, default=1)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max_batches", type=int, default=80)
@@ -63,12 +64,14 @@ def main():
         for case in args.cases:
             n_prb, mcs, snrs = CASES[case]
             for P in args.P:
-                key = dict(case=case, speed_kmh=speed, P=P, channel=args.channel, n_rx=args.n_rx)
+                key = dict(case=case, speed_kmh=speed, P=P, channel=args.channel, n_rx=args.n_rx,
+                           delay_spread_ns=args.delay_spread)
                 if is_done(done, key):
                     print("ya simulado:", key)
                     continue
                 cfg = load_config(args.config, n_prb=n_prb, mcs_index=mcs, speed_kmh=speed,
                                   interleaver_depth=P, n_slots=2, channel_model=args.channel,
+                                  delay_spread_s=args.delay_spread * 1e-9,
                                   n_rx=args.n_rx, csi="perfect", snr_db=snrs,
                                   batch_size=args.batch, max_batches=args.max_batches,
                                   target_cb_errors=args.target_errors,

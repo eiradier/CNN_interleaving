@@ -46,6 +46,8 @@ def main():
     ap.add_argument("--snr_offsets", type=float, nargs="+", default=[0.0],
                     help="error (dB) en la SNR que recibe la CNN, para medir su sensibilidad")
     ap.add_argument("--tag", default="", help="sufijo del CSV/figura")
+    ap.add_argument("--channel", default="CDL-C", help="canal de test (el de entrenamiento es CDL-A/C/D, 100 ns)")
+    ap.add_argument("--delay_spread", type=float, default=100.0, help="ns")
     args = ap.parse_args()
     if args.plot_only:
         df = pd.read_csv(ROOT / "results" / f"step7_nmse_{args.model}.csv")
@@ -60,8 +62,8 @@ def main():
     rows = []
     for v in args.speeds:
         set_seeds(777 + int(v))
-        cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=13, channel_model="CDL-C",
-                          speed_kmh=v, n_slots=4, dmrs_additional_position=dmrs, channel_chunk=4)
+        cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=13, channel_model=args.channel,
+                          delay_spread_s=args.delay_spread * 1e-9, speed_kmh=v, n_slots=4, dmrs_additional_position=dmrs, channel_chunk=4)
         lk = Link(cfg)
         lm = {f: LMMSEEstimator(lk, "genie", n_future=f) for f in (1, 2, 3)}
         lr = {f: LMMSEEstimator(lk, "robust", n_future=f) for f in (1, 3)}

@@ -106,13 +106,14 @@ def load_points() -> pd.DataFrame:
     s5["future_dmrs"] = s5["future_dmrs"].fillna(1).astype(int)
     s5 = s5[s5.case.isin(CASES_FIG) & s5.mapping.isin(MAPS)]
     s3 = pd.read_csv(ROOT / "results" / "step3_snr_at_10pct.csv")
-    s3 = s3[s3.case.isin(CASES_FIG) & s3.speed_kmh.isin(SPEEDS) & s3.mapping.isin(MAPS)]
+    s3 = s3[(s3.channel == "CDL-C") & (s3.n_rx == 1) & s3.case.isin(CASES_FIG) & s3.speed_kmh.isin(SPEEDS) & s3.mapping.isin(MAPS)]
     s3 = s3.assign(csi="perfect", future_dmrs=0, dmrs=1)
     cols = ["case", "speed_kmh", "dmrs", "P", "csi", "future_dmrs", "mapping", "snr10"]
     parts = [s5[cols], s3[cols]]
     f7 = ROOT / "results" / "step7_bler_cnn.csv"
     if f7.exists():
         s7 = pd.read_csv(f7)
+        s7 = s7[(s7.channel == "CDL-C") & (s7.delay_spread_ns.fillna(100.0) == 100.0)]
         s7 = s7[(s7.cnn_model == CNN_MODEL) & s7.case.isin(CASES_FIG) & s7.mapping.isin(MAPS)]
         rows = []
         for (c, v, P, m, g, d), gg in s7.groupby(["case", "speed_kmh", "P", "mapping", "cnn_g", "dmrs"]):

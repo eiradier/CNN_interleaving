@@ -17,10 +17,12 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from _runs import DEFAULTS  # noqa: E402
 
 KEYS = {
-    "step3_perfect_csi": ["case", "speed_kmh", "P", "channel", "n_rx", "mapping", "snr_db"],
-    "step5_ls": ["case", "speed_kmh", "P", "dmrs", "channel", "csi", "future_dmrs",
-                 "mapping", "snr_db"],
-    "step7_bler_cnn": ["case", "speed_kmh", "P", "dmrs", "cnn_model", "cnn_g", "mapping", "snr_db"],
+    "step3_perfect_csi": ["case", "speed_kmh", "P", "channel", "delay_spread_ns", "n_rx",
+                          "mapping", "snr_db"],
+    "step5_ls": ["case", "speed_kmh", "P", "dmrs", "channel", "delay_spread_ns", "csi",
+                 "future_dmrs", "mapping", "snr_db"],
+    "step7_bler_cnn": ["case", "speed_kmh", "P", "dmrs", "channel", "delay_spread_ns", "cnn_model",
+                       "cnn_g", "mapping", "snr_db"],
 }
 
 
