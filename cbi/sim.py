@@ -83,7 +83,7 @@ def simulate(cfg: SimConfig, mappings: Iterable[str], min_batches: int = 3,
                 n_slots=cfg.n_slots, guard_slots=cfg.guard_slots, dmrs=cfg.dmrs_additional_position, n_rx=cfg.n_rx,
                 csi=cfg.csi, future_dmrs=cfg.lmmse_future_dmrs,
                 lead_guard_slots=cfg.lead_guard_slots, cnn_model=cfg.cnn_model, cnn_g=cfg.cnn_g,
-                delay_spread_ns=cfg.delay_spread_s * 1e9)
+                delay_spread_ns=cfg.delay_spread_s * 1e9, doppler_scale=cfg.lmmse_doppler_scale)
     for k, v in meta.items():
         df[k] = v
     return df

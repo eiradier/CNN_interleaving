@@ -20,7 +20,7 @@ KEYS = {
     "step3_perfect_csi": ["case", "speed_kmh", "P", "channel", "delay_spread_ns", "n_rx",
                           "mapping", "snr_db"],
     "step5_ls": ["case", "speed_kmh", "P", "dmrs", "channel", "delay_spread_ns", "csi",
-                 "future_dmrs", "mapping", "snr_db"],
+                 "future_dmrs", "doppler_scale", "mapping", "snr_db"],
     "step7_bler_cnn": ["case", "speed_kmh", "P", "dmrs", "channel", "delay_spread_ns", "cnn_model",
                        "cnn_g", "mapping", "snr_db"],
 }

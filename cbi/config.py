@@ -58,6 +58,7 @@ class SimConfig:
     # --- Receptor ---
     csi: str = "perfect"                  # perfect | ls | lmmse (estadísticas ideales) | lmmse_robust | cnn
     lmmse_future_dmrs: int = 1            # DMRS futuros que usa el LMMSE (1 = misma latencia que LS)
+    lmmse_doppler_scale: float = 1.0      # LMMSE robusto: Doppler supuesto = escala x Doppler real
     cnn_model: str = ""                   # nombre en ~/cbi_data/models (sin .pt) o ruta
     cnn_g: int = 0                        # símbolos futuros que ve la CNN (pos = L_img - g)
     demapping_method: str = "app"

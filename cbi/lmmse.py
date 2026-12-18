@@ -13,7 +13,7 @@ Estadísticas de segundo orden (``stats``):
     delay spread). Es la cota superior de un estimador clásico lineal.
   * ``robust``: diseño práctico sin conocer el perfil: PDP uniforme en
     [0, T_CP] y espectro Doppler de Jakes con el Doppler máximo fD (que se
-    supone conocido).
+    supone conocido; ``cfg.lmmse_doppler_scale`` permite introducir un error).
 
 Modelo: h(l, k) con E[h(l,k) h(l',k')^*] = R_f[k,k'] * rho_t(l - l').
 """
@@ -72,6 +72,7 @@ def robust_stats(link):
     Rf = torch.where(dk == 0, torch.ones_like(x, dtype=torch.complex128),
                      (1 - torch.exp(-1j * x)) / (1j * torch.where(dk == 0, 1.0, x)))
     fd = doppler_hz(cfg.speed_kmh, cfg.carrier_frequency_hz) if cfg.time_varying else 0.0
+    fd *= cfg.lmmse_doppler_scale          # error en el Doppler supuesto (1 = exacto)
     t_sym = (g.fft_size + float(g.cp.mean())) / g.sample_rate
     rho = scipy.special.j0(2 * np.pi * fd * t_sym * np.arange(g.n_symbols))
     return Rf.to(torch.complex64), torch.as_tensor(rho, dtype=torch.complex64)

@@ -25,7 +25,8 @@ def main():
     d = pd.read_csv(ROOT / "results" / "step5_ls.csv")
     for k, v in DEFAULTS.items():
         d[k] = d[k].fillna(v) if k in d else v
-    d = d[(d.channel == "CDL-C") & (d.delay_spread_ns == 100.0)]   # canal de referencia
+    d = d[(d.channel == "CDL-C") & (d.delay_spread_ns == 100.0)   # canal de referencia
+          & (d.doppler_scale == 1.0)]                             # y Doppler exacto
     keys = ["speed_kmh", "case", "dmrs", "P", "csi", "future_dmrs"]
     rows = []
     for k, g in d.groupby(keys + ["mapping"]):

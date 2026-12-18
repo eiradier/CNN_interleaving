@@ -9,7 +9,9 @@ el dominio DCT (K x M por símbolo).
 LMMSE separable: MACs reales por slot del filtrado en frecuencia (K x K/2 por
 DMRS, de los pilotos a todas las subportadoras) y en tiempo (K x n_taps por símbolo), más su tiempo medido aplicándolo a
 tramas de 4 slots. El cálculo de los pesos (inversiones) se hace una vez por
-SNR/Doppler y no se incluye.
+SNR/Doppler: se da aparte (MACs analíticos y tiempo medido por recálculo),
+igual que el coste de estimar R_f para el LMMSE ideal (64 tramas de 4 slots
+de canal, como genie_stats; sin contar de dónde saldría ese canal).
 
 Salida: results/step7_complexity.csv y .md
 Uso: python experiments/step7_complexity.py
@@ -113,8 +115,21 @@ def main():
             taps = 2 + nf                               # n_past = 2 DMRS + n_future
             n_pil = len(E.pil)                          # filtro en frecuencia K x n_pil
             macs = 4 * (K * n_pil * n_dmrs_slot + K * taps * S_SLOT)
+            # Pesos: resolver Rpp [n_pil x n_pil] con K columnas (LU n^3/3 + sustitución
+            # n^2 K, complejo -> x4 reales) + un sistema pequeño (1 + taps) por símbolo.
+            w_macs = 4 * (n_pil ** 3 / 3 + n_pil ** 2 * K) + 4 * S_SLOT * (1 + taps) ** 3
+            def recompute():
+                E._cache.clear()
+                E._filters(s2)
+            t_w = timeit(recompute, n=5, warm=1)
+            stat_macs = np.nan
+            if stats == "genie":
+                # estimar R_f (K x K) con N vectores de canal: N K^2 MACs complejos
+                stat_macs = 4 * 64 * cfg.n_rx * lk.grid.n_symbols * K ** 2
             rows.append(dict(estimador=f"{label} f={nf}", params=0, in_ch=0, MMAC_ventana=np.nan,
-                             MMAC_slot=macs / 1e6, ms_slot_gpu=np.nan, ms_slot_cpu1=t * 1e3))
+                             MMAC_slot=macs / 1e6, ms_slot_gpu=np.nan, ms_slot_cpu1=t * 1e3,
+                             MMAC_pesos=w_macs / 1e6, ms_pesos_cpu1=t_w * 1e3,
+                             MMAC_estadistica=stat_macs / 1e6))
             print(rows[-1], flush=True)
     df = pd.DataFrame(rows)
     df.to_csv(ROOT / "results" / "step7_complexity.csv", index=False)

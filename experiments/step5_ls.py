@@ -68,6 +68,8 @@ def main():
     ap.add_argument("--dmrs", type=int, nargs="+", default=[0, 1, 3])
     ap.add_argument("--channel", default="CDL-C")
     ap.add_argument("--delay_spread", type=float, default=100.0, help="ns")
+    ap.add_argument("--doppler_scale", type=float, nargs="+", default=[1.0],
+                    help="LMMSE robusto: Doppler supuesto / Doppler real (error de Doppler)")
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max_batches", type=int, default=80)
     ap.add_argument("--target_errors", type=int, default=100)
@@ -92,15 +94,17 @@ def main():
     combos = []
     for csi in args.csi:
         for fut in (args.future if csi.startswith("lmmse") else [1]):
-            for add in args.dmrs:
-                for P in args.P:
-                    combos.append((csi, fut, add, P))
+            for ds in (args.doppler_scale if csi == "lmmse_robust" else [1.0]):
+                for add in args.dmrs:
+                    for P in args.P:
+                        combos.append((csi, fut, ds, add, P))
     for speed in args.speeds:
         for case in args.cases:
             n_prb, mcs, snrs = CASES[case]
-            for csi, fut, add, P in combos:
+            for csi, fut, dsc, add, P in combos:
                 key = dict(case=case, speed_kmh=speed, P=P, dmrs=add, channel=args.channel,
-                           csi=csi, future_dmrs=fut, delay_spread_ns=args.delay_spread)
+                           csi=csi, future_dmrs=fut, delay_spread_ns=args.delay_spread,
+                           doppler_scale=dsc)
                 if is_done(done, key):
                     print("ya simulado:", key)
                     continue
@@ -108,13 +112,13 @@ def main():
                                   speed_kmh=speed, interleaver_depth=P, n_slots=3,
                                   guard_slots=1, channel_model=args.channel, csi=csi,
                                   delay_spread_s=args.delay_spread * 1e-9,
-                                  lmmse_future_dmrs=fut,
+                                  lmmse_future_dmrs=fut, lmmse_doppler_scale=dsc,
                                   dmrs_additional_position=add, snr_db=snrs,
                                   batch_size=args.batch, max_batches=args.max_batches,
                                   target_cb_errors=args.target_errors,
                                   channel_chunk=4 if n_prb < 100 else 1)
                 t0 = time.time()
-                print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} csi={csi} fut={fut} ...",
+                print(f"{case} v={speed:.0f} DMRS={DMRS[add]} P={P} csi={csi} fut={fut} doppler x{dsc} ...",
                       flush=True)
                 df = simulate(cfg, MAPPINGS)
                 df["case"] = case

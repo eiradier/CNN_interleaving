@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-DEFAULTS = {"future_dmrs": 1, "guard_slots": 0, "delay_spread_ns": 100.0}
+DEFAULTS = {"future_dmrs": 1, "guard_slots": 0, "delay_spread_ns": 100.0, "doppler_scale": 1.0}
 
 
 def load_done(*paths) -> pd.DataFrame | None:
