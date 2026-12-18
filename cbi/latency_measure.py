@@ -32,7 +32,8 @@ def _window_of_re(link) -> np.ndarray:
             win[link.cb_edges[r]:link.cb_edges[r + 1]] = r
         return win
     if cfg.interleaver_window == "cb_groups":
-        return cb_group_windows(link.re_l, link.cb_edges, cfg.interleaver_depth)[0]
+        return cb_group_windows(link.re_l, link.cb_edges, cfg.interleaver_depth,
+                                getattr(link, "win_breaks", ()))[0]
     P = cfg.interleaver_depth or link.grid.n_symbols
     return link.re_l // P
 

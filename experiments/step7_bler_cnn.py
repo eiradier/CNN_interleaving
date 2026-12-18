@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "experiments"))
 from cbi.config import load_config  # noqa: E402
+from cbi.mapping import n_count_slots  # noqa: E402
 from cbi.sim import simulate  # noqa: E402
 from step3_perfect_csi import CASES, MAPPINGS  # noqa: E402
 from _runs import append, is_done, load_done  # noqa: E402
@@ -57,7 +58,7 @@ def main():
                         print("ya simulado:", key)
                         continue
                     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
-                                      speed_kmh=speed, interleaver_depth=P, n_slots=4,
+                                      speed_kmh=speed, interleaver_depth=P, n_slots=n_count_slots(P) + 2,
                                       lead_guard_slots=1, guard_slots=1, channel_model=args.channel,
                                       delay_spread_s=args.delay_spread * 1e-9,
                                       csi="cnn", cnn_model=args.model, cnn_g=g,

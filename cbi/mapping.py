@@ -43,19 +43,32 @@ def _row_column_order(n: int, n_cols: int) -> np.ndarray:
     return np.lexsort((row, col))  # índices en orden de lectura por columnas
 
 
-def cb_group_windows(re_l: np.ndarray, cb_edges: np.ndarray, depth: Optional[int]):
+def n_count_slots(depth: Optional[int]) -> int:
+    """Slots que cuentan en la trama para que las ventanas de P símbolos los
+    cubran exactamente: múltiplo de mcm(P, 14) / 14 y al menos 2 (P = 21 -> 3)."""
+    if depth is None:
+        return 2
+    return max(2, int(np.lcm(int(depth), 14)) // 14)
+
+
+def cb_group_windows(re_l: np.ndarray, cb_edges: np.ndarray, depth: Optional[int],
+                     breaks=()):
     """Ventanas formadas por grupos de CB consecutivos (modo ``cb_groups``).
 
     Se añaden CB al grupo mientras la extensión en símbolos OFDM del grupo
     con frequency-first (incluidos los símbolos DMRS intermedios) sea <= P.
+    ``breaks``: índices de CB que siempre empiezan ventana (frontera entre los
+    slots de guarda y los que cuentan, para que ninguna ventana los mezcle).
     Devuelve (ventana de cada RE, nº de CB de cada ventana)."""
     n = len(re_l)
     win = np.empty(n, np.int64)
     n_cb = []
+    breaks = set(int(x) for x in breaks)
     w, g0, count = 0, 0, 0
     for r in range(len(cb_edges) - 1):
         a, b = cb_edges[r], cb_edges[r + 1]
-        if count and depth is not None and re_l[b - 1] - re_l[cb_edges[g0]] + 1 > depth:
+        if count and (r in breaks or (depth is not None
+                                      and re_l[b - 1] - re_l[cb_edges[g0]] + 1 > depth)):
             n_cb.append(count)
             w, g0, count = w + 1, r, 0
         win[a:b] = w
@@ -67,7 +80,7 @@ def cb_group_windows(re_l: np.ndarray, cb_edges: np.ndarray, depth: Optional[int
 def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
                 depth: Optional[int] = None, seed: int = 0,
                 n_freq_groups: int = 1, cb_edges: Optional[np.ndarray] = None,
-                window_mode: str = "cb_groups") -> np.ndarray:
+                window_mode: str = "cb_groups", breaks=()) -> np.ndarray:
     """Construye la permutación ``order`` (ver docstring del módulo).
 
     :param re_l, re_k: símbolo global y subportadora de cada RE de datos, en
@@ -101,7 +114,7 @@ def build_order(re_l: np.ndarray, re_k: np.ndarray, variant: str,
     if window_mode == "cb_groups":
         if cb_edges is None:
             raise ValueError("cb_groups necesita cb_edges")
-        win, n_cb_win = cb_group_windows(re_l, np.asarray(cb_edges), depth)
+        win, n_cb_win = cb_group_windows(re_l, np.asarray(cb_edges), depth, breaks)
     elif window_mode == "symbols":
         win = np.zeros(n, np.int64) if depth is None else re_l // depth
         n_cb_win = None

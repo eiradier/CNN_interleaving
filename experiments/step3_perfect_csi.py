@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from cbi.config import load_config  # noqa: E402
+from cbi.mapping import n_count_slots  # noqa: E402
 from cbi.sim import simulate  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "experiments"))
@@ -70,7 +71,7 @@ def main():
                     print("ya simulado:", key)
                     continue
                 cfg = load_config(args.config, n_prb=n_prb, mcs_index=mcs, speed_kmh=speed,
-                                  interleaver_depth=P, n_slots=2, channel_model=args.channel,
+                                  interleaver_depth=P, n_slots=n_count_slots(P), channel_model=args.channel,
                                   delay_spread_s=args.delay_spread * 1e-9,
                                   n_rx=args.n_rx, csi="perfect", snr_db=snrs,
                                   batch_size=args.batch, max_batches=args.max_batches,

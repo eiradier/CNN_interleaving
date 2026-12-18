@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from cbi.chain import Link  # noqa: E402
 from cbi.config import load_config  # noqa: E402
+from cbi.mapping import n_count_slots  # noqa: E402
 from cbi.latency import pilot_wait  # noqa: E402
 from cbi.latency_measure import measured_latency  # noqa: E402
 from cbi.nr import dmrs_symbols  # noqa: E402
@@ -50,7 +51,7 @@ def gpilot_table(cases, Ps):
                 for m in MAPPINGS:
                     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                                       dmrs_additional_position=add, mapping=m,
-                                      interleaver_depth=P, n_slots=3, channel_model="awgn")
+                                      interleaver_depth=P, n_slots=n_count_slots(P) + 1, channel_model="awgn")
                     lk = Link(cfg)
                     lat = measured_latency(lk, g=0, use_pilot_wait=True)
                     lat = lat[lat.t_ready < 28]          # sin el slot de guarda
@@ -109,7 +110,7 @@ def main():
                     print("ya simulado:", key)
                     continue
                 cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
-                                  speed_kmh=speed, interleaver_depth=P, n_slots=3,
+                                  speed_kmh=speed, interleaver_depth=P, n_slots=n_count_slots(P) + 1,
                                   guard_slots=1, channel_model=args.channel, csi=csi,
                                   delay_spread_s=args.delay_spread * 1e-9,
                                   lmmse_future_dmrs=fut, lmmse_doppler_scale=dsc,

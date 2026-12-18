@@ -43,6 +43,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from cbi.chain import Link  # noqa: E402
 from cbi.config import load_config  # noqa: E402
 from cbi.latency_measure import _window_of_re  # noqa: E402
+from cbi.mapping import n_count_slots  # noqa: E402
 from cbi.sim import snr_at_bler  # noqa: E402
 from step3_perfect_csi import CASES  # noqa: E402
 
@@ -79,7 +80,8 @@ def wait_fn(dmrs_global: np.ndarray, csi: str, fut: int):
 @lru_cache(maxsize=None)
 def latency(case: str, dmrs: int, P: int, mapping: str, csi: str, fut: int):
     n_prb, mcs, _ = CASES[case]
-    n_slots, lead, guard = {"perfect": (2, 0, 0), "cnn": (4, 1, 1)}.get(csi, (3, 0, 1))
+    nc = n_count_slots(P)
+    n_slots, lead, guard = {"perfect": (nc, 0, 0), "cnn": (nc + 2, 1, 1)}.get(csi, (nc + 1, 0, 1))
     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                       dmrs_additional_position=dmrs, mapping=mapping, interleaver_depth=P,
                       n_slots=n_slots, guard_slots=guard, lead_guard_slots=lead,

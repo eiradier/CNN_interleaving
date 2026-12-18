@@ -67,10 +67,15 @@ class Link:
         cb_edges = np.concatenate([s * g.n_data_re_slot + self.codec.edges[:-1] // qm
                                    for s in range(cfg.n_slots)] + [[g.n_data_re]])
         self.cb_edges = cb_edges
+        # Ninguna ventana mezcla slots de guarda con slots que cuentan.
+        ncb = g.tb_params["num_cb"]
+        self.win_breaks = sorted({ncb * cfg.lead_guard_slots, ncb * (cfg.n_slots - cfg.guard_slots)}
+                                 - {0, n_cb_frame})
         self.order = build_order(re_l, re_k, cfg.mapping, cfg.interleaver_depth,
                                  seed=cfg.mapping_seed,
                                  n_freq_groups=max(1, int(round(n_cb_frame / n_win))),
-                                 cb_edges=cb_edges, window_mode=cfg.interleaver_window)
+                                 cb_edges=cb_edges, window_mode=cfg.interleaver_window,
+                                 breaks=self.win_breaks)
         self.re_flat = torch.as_tensor(re_l * g.n_sc + re_k, device=cfg.device)
         self.dmrs = torch.as_tensor(g.dmrs_values(), device=cfg.device)
         if cfg.channel_model != "awgn":
