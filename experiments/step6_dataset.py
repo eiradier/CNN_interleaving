@@ -9,7 +9,7 @@ así se guardan solo las filas DMRS. Se guarda en float16.
 
 Entrenamiento/validación: canal CDL-A/C/D al azar por lote, velocidad uniforme
 en [vmin, vmax] por trama (la sortea Sionna), SNR uniforme en [snr_min, snr_max]
-por trama, delay spread 100 ns.
+por trama, delay spread 100 ns (o, con --ds_set, uno al azar por lote de esa lista).
 Test (--split test): CDL-C, velocidades y SNR fijas (rejilla).
 
 Uso (un trozo por proceso):
@@ -36,9 +36,9 @@ DATA = Path.home() / "cbi_data"
 MODELS = ["CDL-A", "CDL-C", "CDL-D"]
 
 
-def make_link(model, dmrs, n_prb, n_slots, speed=None, vrange=None):
+def make_link(model, dmrs, n_prb, n_slots, speed=None, vrange=None, ds_ns=100.0):
     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=13, channel_model=model,
-                      speed_kmh=speed or 0.0, n_slots=n_slots, dmrs_additional_position=dmrs,
+                      delay_spread_s=ds_ns * 1e-9, speed_kmh=speed or 0.0, n_slots=n_slots, dmrs_additional_position=dmrs,
                       channel_chunk=4)
     lk = Link(cfg)
     if vrange is not None:
@@ -74,6 +74,9 @@ def main():
     ap.add_argument("--vmax", type=float, default=1000.0)
     ap.add_argument("--snr_min", type=float, default=-5.0)
     ap.add_argument("--snr_max", type=float, default=30.0)
+    ap.add_argument("--ds_set", type=float, nargs="+", default=[100.0],
+                    help="delay spreads (ns) entre los que se sortea uno por lote (train/val)")
+    ap.add_argument("--tag", default="", help="sufijo del directorio del dataset")
     ap.add_argument("--test_speeds", type=float, nargs="+", default=[120, 350, 500, 1000])
     ap.add_argument("--test_snrs", type=float, nargs="+", default=[0, 5, 10, 15, 20, 25, 30])
     args = ap.parse_args()
@@ -82,21 +85,24 @@ def main():
     set_seeds(seed)
     rng = np.random.default_rng(seed)
     bw = f"{round(args.n_prb * 12 * 30e3 / 1e6 / 0.918)}MHz" if args.n_prb != 51 else "20MHz"
-    out_dir = DATA / f"{bw}_dmrs{args.dmrs}"
+    out_dir = DATA / f"{bw}_dmrs{args.dmrs}{args.tag}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{args.split}_{args.shard:02d}.npz"
     t0 = time.time()
-    X, Y, SNR, MOD, SPD = [], [], [], [], []
+    X, Y, SNR, MOD, SPD, DS = [], [], [], [], [], []
     if args.split in ("train", "val"):
-        links = {m: make_link(m, args.dmrs, args.n_prb, args.n_slots, vrange=(args.vmin, args.vmax))
-                 for m in MODELS}
+        links = {(m, d): make_link(m, args.dmrs, args.n_prb, args.n_slots, vrange=(args.vmin, args.vmax),
+                                   ds_ns=d)
+                 for m in MODELS for d in args.ds_set}
         n = 0
         while n < args.frames:
             B = min(args.batch, args.frames - n)
             mi = int(rng.integers(len(MODELS)))
+            ds = float(args.ds_set[int(rng.integers(len(args.ds_set)))])
             snr = rng.uniform(args.snr_min, args.snr_max, B)
-            x, y = frames(links[MODELS[mi]], B, snr, args.M)
+            x, y = frames(links[(MODELS[mi], ds)], B, snr, args.M)
             X.append(x); Y.append(y); SNR.append(snr); MOD.append(np.full(B, mi)); SPD.append(np.full(B, np.nan))
+            DS.append(np.full(B, ds))
             n += B
     else:
         for v in args.test_speeds:
@@ -108,10 +114,12 @@ def main():
                     snr = np.full(B, s)
                     x, y = frames(lk, B, snr, args.M)
                     X.append(x); Y.append(y); SNR.append(snr); MOD.append(np.full(B, 1)); SPD.append(np.full(B, v))
+                    DS.append(np.full(B, 100.0))
                     n += B
     lk0 = make_link("CDL-C", args.dmrs, args.n_prb, args.n_slots)
     np.savez(out, x=np.concatenate(X), y=np.concatenate(Y), snr_db=np.concatenate(SNR).astype(np.float32),
              model=np.concatenate(MOD).astype(np.int8), speed_kmh=np.concatenate(SPD).astype(np.float32),
+             delay_spread_ns=np.concatenate(DS).astype(np.float32),
              dmrs_mask=lk0.grid.dmrs_symbol_mask, K=lk0.grid.n_sc, M=args.M, seed=seed)
     print(f"{out.name}: {sum(len(a) for a in X)} tramas en {time.time() - t0:.0f} s, "
           f"{out.stat().st_size / 2**20:.1f} MB")
