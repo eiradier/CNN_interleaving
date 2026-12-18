@@ -12,6 +12,9 @@
 | 100MHz_16QAM | 120 | LS            |               7 |   11.89 | NR, P=28, D=7                       |
 | 100MHz_16QAM | 120 | LS            |              14 |   11.89 | NR, P=28, D=7                       |
 | 100MHz_16QAM | 120 | LS            |              28 |   11.81 | intercalado, P=14, D=17             |
+| 100MHz_16QAM | 120 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 120 | CNN (ResNet)  |              14 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 120 | CNN (ResNet)  |              28 |  nan    | ninguna configuración llega al 10 % |
 | 100MHz_16QAM | 350 | CSI perfecta  |               7 |   11.06 | NR, P=28, D=3                       |
 | 100MHz_16QAM | 350 | CSI perfecta  |              14 |   10.65 | intercalado, P=14, D=14             |
 | 100MHz_16QAM | 350 | CSI perfecta  |              28 |   10.19 | intercalado, P=28, D=28             |
@@ -24,6 +27,9 @@
 | 100MHz_16QAM | 350 | LS            |               7 |   15.01 | NR, P=14, D=7                       |
 | 100MHz_16QAM | 350 | LS            |              14 |   15.01 | NR, P=14, D=7                       |
 | 100MHz_16QAM | 350 | LS            |              28 |   14.24 | intercalado, P=14, D=17             |
+| 100MHz_16QAM | 350 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 350 | CNN (ResNet)  |              14 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 350 | CNN (ResNet)  |              28 |  nan    | ninguna configuración llega al 10 % |
 | 100MHz_16QAM | 500 | CSI perfecta  |               7 |   11.32 | NR, P=28, D=3                       |
 | 100MHz_16QAM | 500 | CSI perfecta  |              14 |   10.64 | intercalado, P=14, D=14             |
 | 100MHz_16QAM | 500 | CSI perfecta  |              28 |   10.21 | intercalado, P=28, D=28             |
@@ -36,6 +42,9 @@
 | 100MHz_16QAM | 500 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 100MHz_16QAM | 500 | LS            |              14 |  nan    | ninguna configuración llega al 10 % |
 | 100MHz_16QAM | 500 | LS            |              28 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 500 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 500 | CNN (ResNet)  |              14 |  nan    | ninguna configuración llega al 10 % |
+| 100MHz_16QAM | 500 | CNN (ResNet)  |              28 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 120 | CSI perfecta  |               7 |   11.39 | NR, P=28, D=7                       |
 | 20MHz_16QAM  | 120 | CSI perfecta  |              14 |   11.33 | intercalado, P=14, D=14             |
 | 20MHz_16QAM  | 120 | CSI perfecta  |              28 |   10.95 | intercalado, P=28, D=28             |
@@ -48,6 +57,9 @@
 | 20MHz_16QAM  | 120 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 120 | LS            |              14 |   12.51 | NR, P=28, D=10                      |
 | 20MHz_16QAM  | 120 | LS            |              28 |   12.38 | intercalado, P=14, D=17             |
+| 20MHz_16QAM  | 120 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_16QAM  | 120 | CNN (ResNet)  |              14 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_16QAM  | 120 | CNN (ResNet)  |              28 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 350 | CSI perfecta  |               7 |   11.16 | NR, P=14, D=7                       |
 | 20MHz_16QAM  | 350 | CSI perfecta  |              14 |   10.81 | intercalado, P=14, D=14             |
 | 20MHz_16QAM  | 350 | CSI perfecta  |              28 |   10.31 | intercalado, P=28, D=28             |
@@ -60,6 +72,9 @@
 | 20MHz_16QAM  | 350 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 350 | LS            |              14 |   15.64 | NR, P=14, D=10                      |
 | 20MHz_16QAM  | 350 | LS            |              28 |   14.62 | intercalado, P=14, D=17             |
+| 20MHz_16QAM  | 350 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_16QAM  | 350 | CNN (ResNet)  |              14 |   11.39 | NR, P=28, g=4, D=11                 |
+| 20MHz_16QAM  | 350 | CNN (ResNet)  |              28 |   10.85 | intercalado, P=14, g=6, D=20        |
 | 20MHz_16QAM  | 500 | CSI perfecta  |               7 |   11.33 | NR, P=14, D=7                       |
 | 20MHz_16QAM  | 500 | CSI perfecta  |              14 |   10.72 | intercalado, P=14, D=14             |
 | 20MHz_16QAM  | 500 | CSI perfecta  |              28 |   10.19 | intercalado, P=28, D=28             |
@@ -72,6 +87,9 @@
 | 20MHz_16QAM  | 500 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 500 | LS            |              14 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_16QAM  | 500 | LS            |              28 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_16QAM  | 500 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_16QAM  | 500 | CNN (ResNet)  |              14 |   11.93 | NR, P=28, g=4, D=11                 |
+| 20MHz_16QAM  | 500 | CNN (ResNet)  |              28 |   11.21 | intercalado, P=14, g=6, D=20        |
 | 20MHz_64QAM  | 120 | CSI perfecta  |               7 |   17.45 | NR, P=14, D=5                       |
 | 20MHz_64QAM  | 120 | CSI perfecta  |              14 |   17.31 | intercalado, P=14, D=14             |
 | 20MHz_64QAM  | 120 | CSI perfecta  |              28 |   16.98 | intercalado, P=28, D=28             |
@@ -84,6 +102,9 @@
 | 20MHz_64QAM  | 120 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 120 | LS            |              14 |   19.28 | NR, P=28, D=8                       |
 | 20MHz_64QAM  | 120 | LS            |              28 |   18.63 | intercalado, P=14, D=17             |
+| 20MHz_64QAM  | 120 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 120 | CNN (ResNet)  |              14 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 120 | CNN (ResNet)  |              28 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 350 | CSI perfecta  |               7 |   18.05 | NR, P=14, D=5                       |
 | 20MHz_64QAM  | 350 | CSI perfecta  |              14 |   17.28 | intercalado, P=14, D=14             |
 | 20MHz_64QAM  | 350 | CSI perfecta  |              28 |   16.79 | intercalado, P=28, D=28             |
@@ -96,6 +117,9 @@
 | 20MHz_64QAM  | 350 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 350 | LS            |              14 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 350 | LS            |              28 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 350 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 350 | CNN (ResNet)  |              14 |   18.49 | NR, P=28, g=6, D=12                 |
+| 20MHz_64QAM  | 350 | CNN (ResNet)  |              28 |   17.46 | intercalado, P=14, g=4, D=18        |
 | 20MHz_64QAM  | 500 | CSI perfecta  |               7 |   19.09 | NR, P=14, D=5                       |
 | 20MHz_64QAM  | 500 | CSI perfecta  |              14 |   17.87 | intercalado, P=14, D=14             |
 | 20MHz_64QAM  | 500 | CSI perfecta  |              28 |   17.37 | intercalado, P=28, D=28             |
@@ -108,3 +132,6 @@
 | 20MHz_64QAM  | 500 | LS            |               7 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 500 | LS            |              14 |  nan    | ninguna configuración llega al 10 % |
 | 20MHz_64QAM  | 500 | LS            |              28 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 500 | CNN (ResNet)  |               7 |  nan    | ninguna configuración llega al 10 % |
+| 20MHz_64QAM  | 500 | CNN (ResNet)  |              14 |   24.29 | NR, P=14, g=6, D=12                 |
+| 20MHz_64QAM  | 500 | CNN (ResNet)  |              28 |   21.83 | intercalado, P=14, g=6, D=20        |
