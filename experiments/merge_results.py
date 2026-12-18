@@ -20,6 +20,7 @@ KEYS = {
     "step3_perfect_csi": ["case", "speed_kmh", "P", "channel", "n_rx", "mapping", "snr_db"],
     "step5_ls": ["case", "speed_kmh", "P", "dmrs", "channel", "csi", "future_dmrs",
                  "mapping", "snr_db"],
+    "step7_bler_cnn": ["case", "speed_kmh", "P", "dmrs", "cnn_model", "cnn_g", "mapping", "snr_db"],
 }
 
 
@@ -33,6 +34,7 @@ def main():
         d = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
         for k, v in DEFAULTS.items():
             d[k] = d[k].fillna(v) if k in d else v
+        keys = [k for k in keys if k in d]
         n0 = len(d)
         d = d.drop_duplicates(subset=keys, keep="last")
         d.to_csv(canon, index=False)

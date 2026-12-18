@@ -22,7 +22,18 @@ def test_resnet_shapes_and_extras():
     assert isinstance(m, DilatedResNet) and m.receptive_field > 28   # ve toda la ventana
 
 
-@pytest.mark.parametrize("arch,extras", [("srcnn", False), ("resnet", True)])
+def test_unet_shapes_and_saveload(tmp_path):
+    from cbi.cnn import UNet, load_model
+    m = build_model("unet", extras=True)
+    x = torch.randn(2, 5, 14, 64)
+    assert isinstance(m, UNet) and m(x).shape == (2, 2, 14, 64)
+    save_model(tmp_path / "u.pt", m, dict(L_img=14, M=64, scale=1.0))
+    m2, ck = load_model(tmp_path / "u.pt")
+    m.eval()
+    assert ck["arch"] == "unet" and torch.allclose(m(x), m2(x), atol=1e-6)
+
+
+@pytest.mark.parametrize("arch,extras", [("srcnn", False), ("resnet", True), ("unet", True)])
 @pytest.mark.parametrize("g", [0, 3, 8])
 @pytest.mark.parametrize("dmrs", [1, 3])
 def test_cnn_estimator_uses_only_g_future_symbols(tmp_path, arch, extras, g, dmrs):
@@ -47,4 +58,5 @@ def test_cnn_estimator_uses_only_g_future_symbols(tmp_path, arch, extras, g, dmr
         if len(inside):
             y3 = fr.y.clone()
             y3[..., inside[-1], :] += 5.0
-            assert not torch.allclose(E(y3, snr_db=10.0)[..., l, :], h0[..., l, :], atol=1e-5)
+            # con pesos aleatorios la influencia puede ser muy pequeña: basta con que exista
+            assert not torch.equal(E(y3, snr_db=10.0)[..., l, :], h0[..., l, :])

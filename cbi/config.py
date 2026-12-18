@@ -39,6 +39,8 @@ class SimConfig:
     n_slots: int = 1                      # slots por trama (cada slot lleva un TB)
     guard_slots: int = 0                  # últimos slots de la trama que no cuentan en el BLER
                                           # (con LS: dan el DMRS siguiente para interpolar)
+    lead_guard_slots: int = 0             # primeros slots que no cuentan (con CNN: dan el pasado
+                                          # que necesita la ventana)
 
     # --- Mapeo de símbolos a RE de datos ---
     mapping: str = "freq_first"           # freq_first | time_first | time_first_fi | random
@@ -54,8 +56,10 @@ class SimConfig:
     channel_chunk: int = 4                # tramas por llamada al generador de canal (memoria)
 
     # --- Receptor ---
-    csi: str = "perfect"                  # perfect | ls | lmmse (estadísticas ideales) | lmmse_robust
+    csi: str = "perfect"                  # perfect | ls | lmmse (estadísticas ideales) | lmmse_robust | cnn
     lmmse_future_dmrs: int = 1            # DMRS futuros que usa el LMMSE (1 = misma latencia que LS)
+    cnn_model: str = ""                   # nombre en ~/cbi_data/models (sin .pt) o ruta
+    cnn_g: int = 0                        # símbolos futuros que ve la CNN (pos = L_img - g)
     demapping_method: str = "app"
     ldpc_iterations: int = 20
     ldpc_decoder: str = "fast"            # fast (BP numba, CPU) | sionna (BP de Sionna, mejor en GPU)

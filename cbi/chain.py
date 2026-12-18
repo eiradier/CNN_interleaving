@@ -118,6 +118,24 @@ class Link:
         return Frame(u, cb_true, yf, h, ici.real.float(), x)
 
     # -------------------------------------------------------------- receptor
+    def _make_cnn(self):
+        """Estimador CNN con futuro g = cnn_g. Comprueba que todos los símbolos de
+        los slots que cuentan para el BLER (sin slots de guarda) tengan la ventana
+        completa dentro de la trama, es decir, que respeten la latencia nominal."""
+        from pathlib import Path
+        from .cnn import CNNEstimator
+        path = Path(self.cfg.cnn_model)
+        if not path.is_file():
+            path = Path.home() / "cbi_data" / "models" / f"{self.cfg.cnn_model}.pt"
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        est = CNNEstimator(self, path, pos=int(ck["L_img"]) - self.cfg.cnn_g)
+        S0 = self.cfg.lead_guard_slots * 14
+        S1 = (self.cfg.n_slots - self.cfg.guard_slots) * 14
+        if not est.valid[S0:S1].all():
+            raise ValueError("la ventana de la CNN se sale de la trama en slots que cuentan; "
+                             "añade lead_guard_slots / guard_slots")
+        return est
+
     def receive(self, fr: Frame, snr_db: float, h_est=None, ici_var=None, noise=None):
         """Devuelve errores por CB [B, S, C] (bool) para una SNR.
 
@@ -142,6 +160,10 @@ class Link:
                         n_future=self.cfg.lmmse_future_dmrs)
                 ici_m = float((fr.ici_var if ici_var is None else ici_var).mean())
                 h_est = self._lmmse(y, no + ici_m)
+            elif self.cfg.csi == "cnn":
+                if getattr(self, "_cnn", None) is None:
+                    self._cnn = self._make_cnn()
+                h_est = self._cnn(y, snr_db=snr_db)
             else:
                 raise ValueError(self.cfg.csi)
         h = h_est

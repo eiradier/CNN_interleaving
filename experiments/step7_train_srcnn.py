@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--loss", choices=["mse", "nmse"], default="mse",
                     help="nmse: error normalizado por la energía de cada ejemplo (no domina la SNR baja)")
     ap.add_argument("--tag", default="", help="sufijo del nombre del modelo")
-    ap.add_argument("--arch", choices=["srcnn", "resnet"], default="srcnn")
+    ap.add_argument("--arch", choices=["srcnn", "resnet", "unet"], default="srcnn")
     ap.add_argument("--extras", action="store_true",
                     help="canales extra: indicador DMRS, antigüedad del DMRS y SNR")
     args = ap.parse_args()

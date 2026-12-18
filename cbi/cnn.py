@@ -79,12 +79,48 @@ class DilatedResNet(nn.Module):
         return x[:, :2] + self.out(self.blocks(torch.relu(self.inp(x))))
 
 
+def _conv_block(cin, cout):
+    return nn.Sequential(nn.Conv2d(cin, cout, 3, padding=1), nn.ReLU(inplace=True),
+                         nn.Conv2d(cout, cout, 3, padding=1), nn.ReLU(inplace=True))
+
+
+class UNet(nn.Module):
+    """U-Net que solo reduce la resolución en el eje DCT (stride (1, 2)): con
+    ventanas de 14 símbolos, reducir en tiempo perdería la resolución temporal
+    que importa. Niveles: M -> M/2 -> M/4 -> M/8. Salida residual."""
+
+    def __init__(self, in_ch=2, base=32, levels=3):
+        super().__init__()
+        ch = [base * 2 ** i for i in range(levels + 1)]
+        self.enc = nn.ModuleList([_conv_block(in_ch, ch[0])] +
+                                 [_conv_block(ch[i], ch[i + 1]) for i in range(levels)])
+        self.down = nn.ModuleList([nn.Conv2d(ch[i], ch[i], (1, 2), stride=(1, 2)) for i in range(levels)])
+        self.up = nn.ModuleList([nn.ConvTranspose2d(ch[i + 1], ch[i], (1, 2), stride=(1, 2))
+                                 for i in range(levels)])
+        self.dec = nn.ModuleList([_conv_block(2 * ch[i], ch[i]) for i in range(levels)])
+        self.out = nn.Conv2d(ch[0], 2, 1)
+        self.base, self.levels = base, levels
+        self.residual = True
+
+    def forward(self, x):
+        skips = []
+        h = self.enc[0](x)
+        for i in range(self.levels):
+            skips.append(h)
+            h = self.enc[i + 1](self.down[i](h))
+        for i in reversed(range(self.levels)):
+            h = self.dec[i](torch.cat([self.up[i](h), skips[i]], 1))
+        return x[:, :2] + self.out(h)
+
+
 def build_model(arch: str, extras: bool, residual: bool = False, **kw):
     in_ch = 2 + (N_EXTRA if extras else 0)
     if arch == "srcnn":
         return SRCNN(in_ch=in_ch, residual=residual, **kw)
     if arch == "resnet":
         return DilatedResNet(in_ch=in_ch, **kw)
+    if arch == "unet":
+        return UNet(in_ch=in_ch, **kw)
     raise ValueError(arch)
 
 
@@ -118,25 +154,30 @@ def add_extras(x: torch.Tensor, planes: torch.Tensor, snr_db: torch.Tensor) -> t
 
 
 def save_model(path, model, meta: dict):
-    info = {"arch": "resnet" if isinstance(model, DilatedResNet) else "srcnn",
-            "residual": model.residual}
+    info = {"residual": model.residual}
     if isinstance(model, SRCNN):
-        info.update(kernels=model.kernels,
+        info.update(arch="srcnn", kernels=model.kernels, in_ch=model.net[0].in_channels,
                     channels=(model.net[0].out_channels, model.net[2].out_channels))
+    elif isinstance(model, DilatedResNet):
+        info.update(arch="resnet", ch=model.inp.out_channels, dilations=model.dilations,
+                    in_ch=model.inp.in_channels)
     else:
-        info.update(ch=model.inp.out_channels, dilations=model.dilations)
-    info["in_ch"] = (model.net[0].in_channels if isinstance(model, SRCNN) else model.inp.in_channels)
+        info.update(arch="unet", base=model.base, levels=model.levels,
+                    in_ch=model.enc[0][0].in_channels)
     torch.save({"state": model.state_dict(), **info, **meta}, path)
 
 
 def load_model(path, device="cpu"):
     ck = torch.load(path, map_location=device, weights_only=False)
     in_ch = ck.get("in_ch", 2)
-    if ck.get("arch", "srcnn") == "srcnn":
+    arch = ck.get("arch", "srcnn")
+    if arch == "srcnn":
         m = SRCNN(tuple(ck["kernels"]), tuple(ck["channels"]), in_ch=in_ch,
                   residual=ck.get("residual", False))
-    else:
+    elif arch == "resnet":
         m = DilatedResNet(in_ch=in_ch, ch=ck["ch"], dilations=tuple(ck["dilations"]))
+    else:
+        m = UNet(in_ch=in_ch, base=ck["base"], levels=ck["levels"])
     m = m.to(device)
     m.load_state_dict(ck["state"])
     m.eval()

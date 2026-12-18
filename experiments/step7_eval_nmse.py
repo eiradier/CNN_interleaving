@@ -43,6 +43,9 @@ def main():
     ap.add_argument("--gs", type=int, nargs="+", default=[0, 2, 4, 6, 8])
     ap.add_argument("--frames", type=int, default=64)
     ap.add_argument("--plot_only", action="store_true", help="solo redibuja desde el CSV")
+    ap.add_argument("--snr_offsets", type=float, nargs="+", default=[0.0],
+                    help="error (dB) en la SNR que recibe la CNN, para medir su sensibilidad")
+    ap.add_argument("--tag", default="", help="sufijo del CSV/figura")
     args = ap.parse_args()
     if args.plot_only:
         df = pd.read_csv(ROOT / "results" / f"step7_nmse_{args.model}.csv")
@@ -81,7 +84,9 @@ def main():
                     ests[f"LMMSE robusto f={f}"] = E(y, s2)
                 for g, E in cnn.items():
                     assert E.valid[EVAL].all()
-                    ests[f"CNN g={g}"] = E(y, snr_db=s)
+                    for off in args.snr_offsets:
+                        lab = f"CNN g={g}" if off == 0 else f"CNN g={g} SNR{off:+.0f}dB"
+                        ests[lab] = E(y, snr_db=s + off)
                 for k, h in ests.items():
                     e = float((h[..., EVAL, :] - ref).abs().pow(2).sum())
                     a = acc.setdefault((s, k), [0.0, 0.0])
@@ -91,9 +96,9 @@ def main():
             rows.append(dict(speed_kmh=v, snr_db=s, estimator=k, nmse_db=10 * np.log10(e / p)))
         print(f"{v:.0f} km/h hecho", flush=True)
     df = pd.DataFrame(rows)
-    df.to_csv(ROOT / "results" / f"step7_nmse_{args.model}.csv", index=False)
+    df.to_csv(ROOT / "results" / f"step7_nmse_{args.model}{args.tag}.csv", index=False)
     print(df.pivot_table(index=["speed_kmh", "estimator"], columns="snr_db", values="nmse_db").round(1).to_string())
-    plot(df, args.model, args.speeds)
+    plot(df[~df.estimator.str.contains(" SNR")], args.model + args.tag, args.speeds)
 
 
 def plot(df, model, speeds):

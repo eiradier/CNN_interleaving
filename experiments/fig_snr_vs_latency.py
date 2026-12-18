@@ -1,4 +1,6 @@
-"""SNR necesaria (BLER de CB = 10 %) frente a la latencia D, sin CNN.
+"""SNR necesaria (BLER de CB = 10 %) frente a la latencia D, con estimadores
+clásicos y, si existe results/step7_bler_cnn.csv, con la CNN (espera fija de
+g símbolos; tramas de 4 slots con un slot de guarda al principio y otro al final).
 
 Cruza los resultados de los pasos 3 y 5 con la latencia medida en la cadena:
 para cada configuración (caso, DMRS, P, mapeo, estimador, DMRS futuros) se
@@ -41,14 +43,18 @@ sys.path.insert(0, str(ROOT / "experiments"))
 from cbi.chain import Link  # noqa: E402
 from cbi.config import load_config  # noqa: E402
 from cbi.latency_measure import _window_of_re  # noqa: E402
+from cbi.sim import snr_at_bler  # noqa: E402
 from step3_perfect_csi import CASES  # noqa: E402
 
 CASES_FIG = ["20MHz_16QAM", "20MHz_64QAM", "100MHz_16QAM"]
 SPEEDS = [120, 350, 500]
 MAPS = {"freq_first": "frequency-first (NR)", "time_first_fi": "intercalado (time-first + frec.)"}
-FAMILY = {"perfect": "CSI perfecta", "lmmse": "LMMSE ideal", "lmmse_robust": "LMMSE robusto", "ls": "LS"}
-# Paleta categórica validada (references/palette.md), slots 1-4 en orden fijo
-COLOR = {"perfect": "#257de0", "lmmse": "#f47230", "lmmse_robust": "#00b894", "ls": "#f2a600"}
+FAMILY = {"perfect": "CSI perfecta", "lmmse": "LMMSE ideal", "lmmse_robust": "LMMSE robusto", "ls": "LS",
+          "cnn": "CNN (ResNet)"}
+# Paleta categórica validada (references/palette.md), slots 1-5 en orden fijo
+COLOR = {"perfect": "#257de0", "lmmse": "#f47230", "lmmse_robust": "#00b894", "ls": "#f2a600",
+         "cnn": "#ee7fac"}
+CNN_MODEL = "20MHz_dmrs3_L14_resnet"
 MARKER = {"freq_first": "o", "time_first_fi": "s"}
 INK, GRID = "#191919", "#e5e5e5"
 BUDGETS = [7, 14, 28]
@@ -60,6 +66,8 @@ def wait_fn(dmrs_global: np.ndarray, csi: str, fut: int):
     def w(l: int) -> int:
         if csi == "perfect":
             return 0
+        if csi == "cnn":                 # espera fija de g símbolos (fut = g)
+            return fut
         if csi == "ls":
             nxt = d[d >= l]
             return int(nxt[0] - l)
@@ -71,10 +79,11 @@ def wait_fn(dmrs_global: np.ndarray, csi: str, fut: int):
 @lru_cache(maxsize=None)
 def latency(case: str, dmrs: int, P: int, mapping: str, csi: str, fut: int):
     n_prb, mcs, _ = CASES[case]
-    n_slots, guard = (2, 0) if csi == "perfect" else (3, 1)
+    n_slots, lead, guard = {"perfect": (2, 0, 0), "cnn": (4, 1, 1)}.get(csi, (3, 0, 1))
     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                       dmrs_additional_position=dmrs, mapping=mapping, interleaver_depth=P,
-                      n_slots=n_slots, guard_slots=guard, channel_model="awgn")
+                      n_slots=n_slots, guard_slots=guard, lead_guard_slots=lead,
+                      channel_model="awgn")
     lk = Link(cfg)
     g = lk.grid
     base = np.array(g.dmrs_syms_slot)
@@ -83,9 +92,9 @@ def latency(case: str, dmrs: int, P: int, mapping: str, csi: str, fut: int):
     win = _window_of_re(lk)
     w_first = {k: int(lk.re_l[win == k].min()) for k in np.unique(win)}
     sym = lk.re_l[lk.order]
-    n_useful = g.tb_params["num_cb"] * (n_slots - guard)
+    ncb = g.tb_params["num_cb"]
     D = []
-    for i in range(n_useful):
+    for i in range(ncb * lead, ncb * (n_slots - guard)):
         a, b = lk.cb_edges[i], lk.cb_edges[i + 1]
         t_dec = max(l + 1 + w(int(l)) for l in np.unique(sym[a:b]))
         D.append(t_dec - w_first[int(win[a])])
@@ -100,7 +109,19 @@ def load_points() -> pd.DataFrame:
     s3 = s3[s3.case.isin(CASES_FIG) & s3.speed_kmh.isin(SPEEDS) & s3.mapping.isin(MAPS)]
     s3 = s3.assign(csi="perfect", future_dmrs=0, dmrs=1)
     cols = ["case", "speed_kmh", "dmrs", "P", "csi", "future_dmrs", "mapping", "snr10"]
-    pts = pd.concat([s5[cols], s3[cols]], ignore_index=True)
+    parts = [s5[cols], s3[cols]]
+    f7 = ROOT / "results" / "step7_bler_cnn.csv"
+    if f7.exists():
+        s7 = pd.read_csv(f7)
+        s7 = s7[(s7.cnn_model == CNN_MODEL) & s7.case.isin(CASES_FIG) & s7.mapping.isin(MAPS)]
+        rows = []
+        for (c, v, P, m, g, d), gg in s7.groupby(["case", "speed_kmh", "P", "mapping", "cnn_g", "dmrs"]):
+            gg = gg.sort_values("snr_db")
+            rows.append(dict(case=c, speed_kmh=v, dmrs=d, P=P, csi="cnn", future_dmrs=int(g), mapping=m,
+                             snr10=snr_at_bler(gg.snr_db.values, gg.cb_bler.values, 0.1)))
+        if rows:
+            parts.append(pd.DataFrame(rows)[cols])
+    pts = pd.concat(parts, ignore_index=True)
     lat = [latency(r.case, int(r.dmrs), int(r.P), r.mapping, r.csi, int(r.future_dmrs))
            for r in pts.itertuples()]
     pts["D_max"] = [x[0] for x in lat]
@@ -133,7 +154,9 @@ def main():
                 if len(ok):
                     r = ok.loc[ok.snr10.idxmin()]
                     cfgtxt = f"{'NR' if r.mapping == 'freq_first' else 'intercalado'}, P={int(r.P)}" + \
-                             ("" if csi in ("perfect", "ls") else f", f={int(r.future_dmrs)}") + f", D={int(r.D_max)}"
+                             ("" if csi in ("perfect", "ls") else
+                              (f", g={int(r.future_dmrs)}" if csi == "cnn" else f", f={int(r.future_dmrs)}")) + \
+                             f", D={int(r.D_max)}"
                     rows.append(dict(caso=c, v=int(v), estimador=FAMILY[csi], D_presupuesto=B,
                                      snr10=round(r.snr10, 2), config=cfgtxt))
                 else:
