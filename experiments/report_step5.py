@@ -18,13 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "experiments"))
 from cbi.sim import snr_at_bler  # noqa: E402
-from _runs import DEFAULTS  # noqa: E402
+from _runs import fill_defaults  # noqa: E402
 
 
 def main():
     d = pd.read_csv(ROOT / "results" / "step5_ls.csv")
-    for k, v in DEFAULTS.items():
-        d[k] = d[k].fillna(v) if k in d else v
+    d = fill_defaults(d)
     d = d[(d.channel == "CDL-C") & (d.delay_spread_ns == 100.0)   # canal de referencia
           & (d.doppler_scale == 1.0)]                             # y Doppler exacto
     keys = ["speed_kmh", "case", "dmrs", "P", "csi", "future_dmrs"]

@@ -14,8 +14,15 @@ def load_done(*paths) -> pd.DataFrame | None:
     if not dfs:
         return None
     d = pd.concat(dfs, ignore_index=True)
+    return fill_defaults(d)
+
+
+def fill_defaults(d: pd.DataFrame) -> pd.DataFrame:
+    """Columnas añadidas después (valor por defecto) y delay spread redondeado
+    (100e-9 * 1e9 = 100.00000000000001 rompía las comparaciones)."""
     for k, v in DEFAULTS.items():
         d[k] = d[k].fillna(v) if k in d else v
+    d["delay_spread_ns"] = d["delay_spread_ns"].astype(float).round(3)
     return d
 
 

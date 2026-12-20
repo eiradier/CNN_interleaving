@@ -46,6 +46,7 @@ from cbi.latency_measure import _window_of_re  # noqa: E402
 from cbi.mapping import n_count_slots  # noqa: E402
 from cbi.sim import snr_at_bler  # noqa: E402
 from step3_perfect_csi import CASES  # noqa: E402
+from step7_bler_cnn import lead_slots  # noqa: E402
 
 CASES_FIG = ["20MHz_16QAM", "20MHz_64QAM", "100MHz_16QAM"]
 SPEEDS = [120, 350, 500]
@@ -81,7 +82,8 @@ def wait_fn(dmrs_global: np.ndarray, csi: str, fut: int):
 def latency(case: str, dmrs: int, P: int, mapping: str, csi: str, fut: int):
     n_prb, mcs, _ = CASES[case]
     nc = n_count_slots(P)
-    n_slots, lead, guard = {"perfect": (nc, 0, 0), "cnn": (nc + 2, 1, 1)}.get(csi, (nc + 1, 0, 1))
+    ls_ = lead_slots(fut) if csi == "cnn" else 0
+    n_slots, lead, guard = {"perfect": (nc, 0, 0), "cnn": (nc + 1 + ls_, ls_, 1)}.get(csi, (nc + 1, 0, 1))
     cfg = load_config(ROOT / "config" / "base.yaml", n_prb=n_prb, mcs_index=mcs,
                       dmrs_additional_position=dmrs, mapping=mapping, interleaver_depth=P,
                       n_slots=n_slots, guard_slots=guard, lead_guard_slots=lead,
@@ -115,7 +117,7 @@ def load_points() -> pd.DataFrame:
     f7 = ROOT / "results" / "step7_bler_cnn.csv"
     if f7.exists():
         s7 = pd.read_csv(f7)
-        s7 = s7[(s7.channel == "CDL-C") & (s7.delay_spread_ns.fillna(100.0) == 100.0)]
+        s7 = s7[(s7.channel == "CDL-C") & (s7.delay_spread_ns.fillna(100.0).round(3) == 100.0)]
         s7 = s7[(s7.cnn_model == CNN_MODEL) & s7.case.isin(CASES_FIG) & s7.mapping.isin(MAPS)]
         rows = []
         for (c, v, P, m, g, d), gg in s7.groupby(["case", "speed_kmh", "P", "mapping", "cnn_g", "dmrs"]):

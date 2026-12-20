@@ -14,7 +14,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments"))
-from _runs import DEFAULTS  # noqa: E402
+from _runs import fill_defaults  # noqa: E402
 
 KEYS = {
     "step3_perfect_csi": ["case", "speed_kmh", "P", "channel", "delay_spread_ns", "n_rx",
@@ -34,8 +34,7 @@ def main():
         if not files:
             continue
         d = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
-        for k, v in DEFAULTS.items():
-            d[k] = d[k].fillna(v) if k in d else v
+        d = fill_defaults(d)
         keys = [k for k in keys if k in d]
         n0 = len(d)
         d = d.drop_duplicates(subset=keys, keep="last")
