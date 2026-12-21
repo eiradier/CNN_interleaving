@@ -52,11 +52,13 @@ CASES_FIG = ["20MHz_16QAM", "20MHz_64QAM", "100MHz_16QAM"]
 SPEEDS = [120, 350, 500]
 MAPS = {"freq_first": "frequency-first (NR)", "time_first_fi": "intercalado (time-first + frec.)"}
 FAMILY = {"perfect": "CSI perfecta", "lmmse": "LMMSE ideal", "lmmse_robust": "LMMSE robusto", "ls": "LS",
-          "cnn": "CNN (ResNet)"}
-# Paleta categórica validada (references/palette.md), slots 1-5 en orden fijo
+          "cnn_resnet": "CNN ResNet", "cnn_unet": "CNN U-Net", "cnn_srcnn": "CNN SRCNN"}
+# Paleta categórica validada (references/palette.md): cada estimador tiene su slot fijo
 COLOR = {"perfect": "#257de0", "lmmse": "#f47230", "lmmse_robust": "#00b894", "ls": "#f2a600",
-         "cnn": "#ee7fac"}
-CNN_MODEL = "20MHz_dmrs3_L14_resnet"
+         "cnn_resnet": "#ee7fac", "cnn_unet": "#008a17", "cnn_srcnn": "#6a4ce2"}
+CNN_MODELS = {"cnn_resnet": "20MHz_dmrs3_L14_resnet", "cnn_unet": "20MHz_dmrs3_L14_unet",
+              "cnn_srcnn": "20MHz_dmrs3_L14"}
+FIG_FAMILIES = ["perfect", "lmmse", "lmmse_robust", "cnn_resnet", "cnn_unet", "cnn_srcnn"]  # LS solo en la tabla
 MARKER = {"freq_first": "o", "time_first_fi": "s"}
 INK, GRID = "#191919", "#e5e5e5"
 BUDGETS = [7, 14, 28]
@@ -118,16 +120,21 @@ def load_points() -> pd.DataFrame:
     if f7.exists():
         s7 = pd.read_csv(f7)
         s7 = s7[(s7.channel == "CDL-C") & (s7.delay_spread_ns.fillna(100.0).round(3) == 100.0)]
-        s7 = s7[(s7.cnn_model == CNN_MODEL) & s7.case.isin(CASES_FIG) & s7.mapping.isin(MAPS)]
+        fam = {v: k for k, v in CNN_MODELS.items()}
+        s7 = s7[s7.cnn_model.isin(fam) & s7.case.isin(CASES_FIG) & s7.mapping.isin(MAPS)]
         rows = []
-        for (c, v, P, m, g, d), gg in s7.groupby(["case", "speed_kmh", "P", "mapping", "cnn_g", "dmrs"]):
+        for (mo, c, v, P, m, g, d), gg in s7.groupby(["cnn_model", "case", "speed_kmh", "P", "mapping", "cnn_g", "dmrs"]):
             gg = gg.sort_values("snr_db")
-            rows.append(dict(case=c, speed_kmh=v, dmrs=d, P=P, csi="cnn", future_dmrs=int(g), mapping=m,
+            rows.append(dict(case=c, speed_kmh=v, dmrs=d, P=P, csi=fam[mo], future_dmrs=int(g), mapping=m,
                              snr10=snr_at_bler(gg.snr_db.values, gg.cb_bler.values, 0.1)))
         if rows:
             parts.append(pd.DataFrame(rows)[cols])
     pts = pd.concat(parts, ignore_index=True)
-    lat = [latency(r.case, int(r.dmrs), int(r.P), r.mapping, r.csi, int(r.future_dmrs))
+    # Con frequency-first P no cambia el mapeo: las simulaciones con distinta P solo
+    # difieren en el ruido Monte Carlo y quedarse con la mejor sesgaría a favor de NR.
+    pts = pts[(pts.mapping != "freq_first") | (pts.P == 14)]
+    lat =[latency(r.case, int(r.dmrs), int(r.P), r.mapping,
+                   "cnn" if r.csi.startswith("cnn") else r.csi, int(r.future_dmrs))
            for r in pts.itertuples()]
     pts["D_max"] = [x[0] for x in lat]
     pts["D_mean"] = [x[1] for x in lat]
@@ -160,7 +167,7 @@ def main():
                     r = ok.loc[ok.snr10.idxmin()]
                     cfgtxt = f"{'NR' if r.mapping == 'freq_first' else 'intercalado'}, P={int(r.P)}" + \
                              ("" if csi in ("perfect", "ls") else
-                              (f", g={int(r.future_dmrs)}" if csi == "cnn" else f", f={int(r.future_dmrs)}")) + \
+                              (f", g={int(r.future_dmrs)}" if csi.startswith("cnn") else f", f={int(r.future_dmrs)}")) + \
                              f", D={int(r.D_max)}"
                     rows.append(dict(caso=c, v=int(v), estimador=FAMILY[csi], D_presupuesto=B,
                                      snr10=round(r.snr10, 2), config=cfgtxt))
@@ -184,7 +191,7 @@ def main():
             for B in BUDGETS:
                 ax.axvline(B, color="#9a9a9a", lw=0.8, ls=(0, (3, 3)), zorder=0)
             ends = []
-            for csi in FAMILY:
+            for csi in FIG_FAMILIES:
                 gc = g[g.csi == csi]
                 fr = pareto(gc)
                 if len(fr):
@@ -219,15 +226,15 @@ def main():
                 ax.set_ylabel("SNR para BLER de CB = 10 % (dB)")
             if i == len(CASES_FIG) - 1:
                 ax.set_xlabel("Latencia D (símbolos OFDM)")
-    handles = [plt.Line2D([], [], color=COLOR[k], lw=2, label=FAMILY[k]) for k in FAMILY]
+    handles = [plt.Line2D([], [], color=COLOR[k], lw=2, label=FAMILY[k]) for k in FIG_FAMILIES]
     handles += [plt.Line2D([], [], ls="", marker=MARKER[m], color="#6b6b6b", markeredgecolor="white",
                            markersize=7, label=MAPS[m]) for m in MAPS]
-    fig.legend(handles=handles, loc="upper center", ncol=6, frameon=False, fontsize=8.5,
+    fig.legend(handles=handles, loc="upper center", ncol=8, frameon=False, fontsize=8.5,
                bbox_to_anchor=(0.5, 1.0))
     fig.text(0.5, 0.005, "CDL-C, 100 ns, 7 GHz, SCS 30 kHz, 1 antena. Estimadores reales con DMRS pos3; "
-             "escalón = mejor SNR con latencia <= D. Las configuraciones que no llegan al 10 % no se dibujan. "
-             "Líneas discontinuas: D = 7, 14, 28.", ha="center", fontsize=7.5, color="#4a4a4a")
-    fig.tight_layout(rect=(0, 0.02, 0.95, 0.97))
+             "escalón = mejor SNR con latencia <= D.\nLas configuraciones que no llegan al 10 % no se dibujan. "
+             "Líneas discontinuas: D = 7, 14, 28. CNN solo en 20 MHz; LS solo en la tabla.", ha="center", fontsize=7.5, color="#4a4a4a")
+    fig.tight_layout(rect=(0, 0.03, 0.95, 0.97))
     (ROOT / "figures").mkdir(exist_ok=True)
     fig.savefig(ROOT / "figures" / "snr_vs_latency.png", dpi=150)
     print(best[best.v.isin([350, 500])].to_string(index=False))
